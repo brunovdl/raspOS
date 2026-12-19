@@ -20,7 +20,7 @@ sudo reboot
 1. Mude os arquivos em `overlay/` (a pasta espelha o sistema do Pi).
 2. Programas novos necessários vão em `build/dependencias.txt`.
 3. Aumente o número em `VERSAO` e descreva as mudanças em `NOVIDADES.md`.
-4. Envie o commit e a tag: `git tag v1.2.0` e `git push origin main v1.2.0`.
+4. Envie o commit para a `main`. Sem mudar `VERSAO`, nada é publicado.
 
 O GitHub monta o pacote e publica o Release. Os aparelhos passam a ver a versão nova.
 

@@ -1,28 +1,32 @@
-# Ao enviar uma tag vX.Y.Z, monta o pacote e publica a versao que os aparelhos vao receber
+# A cada envio para a main: se a versao do arquivo VERSAO ainda nao foi publicada,
+# monta o pacote e cria o Release que os aparelhos vao receber
 name: Publicar versao
 on:
   push:
-    tags: ['v*']
+    branches: [main]
 permissions:
   contents: write
+concurrency: publicar
 jobs:
   publicar:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-      - name: Conferir tag e scripts
+      - name: Conferir scripts
         run: |
-          test "v$(cat VERSAO)" = "$GITHUB_REF_NAME"
-          python3 -m py_compile overlay/usr/local/bin/raspos-interface overlay/usr/local/bin/raspos-calibrar overlay/usr/local/sbin/raspos-atualizar
-          find overlay -name __pycache__ -prune -exec rm -r {} +
+          export PYTHONDONTWRITEBYTECODE=1
+          for f in overlay/usr/local/bin/raspos-interface overlay/usr/local/bin/raspos-calibrar overlay/usr/local/sbin/raspos-atualizar; do
+            python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' "$f"
+          done
           python3 overlay/usr/local/bin/raspos-calibrar --autoteste
           bash -n overlay/usr/local/sbin/raspos-ctl
-      - name: Montar pacote
-        run: bash build/pacote.sh .
-      - name: Publicar
-        env:
-          GH_TOKEN: ${{ github.token }}
+          bash build/pacote.sh .
+      - name: Publicar se a versao for nova
         run: |
-          awk -v v="## $(cat VERSAO)" '$0 == v { p = 1; next } /^## / { p = 0 } p' NOVIDADES.md > notas.md
+          V=$(cat VERSAO)
+          if gh release view "v$V" > /dev/null 2>&1; then echo "v$V ja publicada"; exit 0; fi
+          awk -v v="## $V" '$0 == v { p = 1; next } /^## / { p = 0 } p' NOVIDADES.md > notas.md
           test -s notas.md
-          gh release create "$GITHUB_REF_NAME" raspos_*_all.deb --title "raspOS $(cat VERSAO)" --notes-file notas.md
+          gh release create "v$V" raspos_*_all.deb --target "$GITHUB_SHA" --title "raspOS $V" --notes-file notas.md
