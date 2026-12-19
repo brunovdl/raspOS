@@ -1,0 +1,195 @@
+#!/usr/bin/python3
+"""Calibra o toque do raspOS (qualquer rotação ou eixo invertido).
+
+--aplicar     aplica a calibração salva
+--se-preciso  calibra só se houver tela de toque ainda sem calibração
+(sem opção)   calibra agora
+"""
+import subprocess
+import sys
+
+ARQ = "/var/lib/raspos/calibracao"
+PROP = "libinput Calibration Matrix"
+IDENT = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+ALVOS = [(0.12, 0.15), (0.88, 0.15), (0.88, 0.85), (0.12, 0.85)]
+
+
+def rodar(*cmd):
+    return subprocess.run(cmd, capture_output=True, text=True).stdout
+
+
+def telas_de_toque():
+    """Só dispositivos absolutos de toque expõem a matriz e a classe de toque."""
+    ids = []
+    for i in rodar("xinput", "list", "--id-only").split():
+        i = i.lstrip("~")
+        if (i.isdigit() and PROP in rodar("xinput", "list-props", i)
+                and "XITouchClass" in rodar("xinput", "list", "--long", i)):
+            ids.append(i)
+    return ids
+
+
+def aplicar(matriz):
+    for i in telas_de_toque():
+        rodar("xinput", "set-prop", i, PROP, *[f"{v:.6f}" for v in matriz])
+
+
+def ler():
+    try:
+        with open(ARQ) as f:
+            m = [float(v) for v in f.read().split()]
+        return m if len(m) == 9 else None
+    except (OSError, ValueError):
+        return None
+
+
+def salvar(m):
+    with open(ARQ, "w") as f:
+        f.write(" ".join(f"{v:.6f}" for v in m) + "\n")
+
+
+def resolver(a, b):
+    """Sistema 3x3 por eliminação de Gauss; None se os pontos forem degenerados."""
+    m = [linha[:] + [v] for linha, v in zip(a, b)]
+    for c in range(3):
+        p = max(range(c, 3), key=lambda r: abs(m[r][c]))
+        if abs(m[p][c]) < 1e-6:
+            return None
+        m[c], m[p] = m[p], m[c]
+        for r in range(3):
+            if r != c:
+                f = m[r][c] / m[c][c]
+                m[r] = [x - f * y for x, y in zip(m[r], m[c])]
+    return [m[i][3] / m[i][i] for i in range(3)]
+
+
+def calcular(tocados, alvos):
+    """Transformação afim tocado->alvo por mínimos quadrados (coordenadas 0..1)."""
+    linhas = [(x, y, 1.0) for x, y in tocados]
+    ata = [[sum(l[i] * l[j] for l in linhas) for j in range(3)] for i in range(3)]
+    saida = []
+    for eixo in (0, 1):
+        atb = [sum(l[i] * t[eixo] for l, t in zip(linhas, alvos)) for i in range(3)]
+        r = resolver(ata, atb)
+        if r is None:
+            return None
+        saida += r
+    saida += [0, 0, 1]
+    for x, y in zip(tocados, alvos):
+        for e in (0, 1):
+            v = saida[3 * e] * x[0] + saida[3 * e + 1] * x[1] + saida[3 * e + 2]
+            if abs(v - y[e]) > 0.06:
+                return None  # toques inconsistentes
+    return saida
+
+
+def calibrar():
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gdk, GLib, Gtk
+
+    anterior = ler() or IDENT
+    aplicar(IDENT)
+    est = {"toques": [], "nova": None, "msg": "Toque no centro de cada alvo", "resta": 60, "t": 0}
+
+    jan = Gtk.Window(type=Gtk.WindowType.POPUP)
+    tela = Gdk.Screen.get_default()
+    W, H = tela.get_width(), tela.get_height()
+    jan.set_default_size(W, H)
+    area = Gtk.DrawingArea()
+    area.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+    jan.add(area)
+
+    def alvo_atual():
+        return (0.5, 0.5) if est["nova"] else ALVOS[len(est["toques"])]
+
+    def desenhar(_w, cr):
+        cr.set_source_rgb(0.08, 0.10, 0.11)
+        cr.paint()
+        x, y = alvo_atual()
+        x, y = x * W, y * H
+        cr.set_source_rgb(0.30, 0.78, 0.69)
+        cr.set_line_width(2)
+        cr.arc(x, y, 14, 0, 6.2832)
+        cr.stroke()
+        for dx, dy in ((22, 0), (0, 22)):
+            cr.move_to(x - dx, y - dy)
+            cr.line_to(x + dx, y + dy)
+            cr.stroke()
+        cr.select_font_face("Cantarell")
+        cr.set_source_rgb(0.93, 0.94, 0.95)
+        cr.set_font_size(15)
+        textos = [est["msg"], f"Fecha sozinho em {est['resta']} s"]
+        for i, t in enumerate(textos):
+            e = cr.text_extents(t)
+            cr.move_to((W - e.width) / 2, H * 0.32 + i * 22)
+            cr.show_text(t)
+
+    def tocar(_w, ev):
+        if ev.time - est["t"] < 500:  # ignora repique do painel resistivo
+            return True
+        est["t"] = ev.time
+        p = (ev.x_root / W, ev.y_root / H)
+        est["resta"] = 60
+        if est["nova"]:
+            if abs(p[0] - 0.5) < 0.12 and abs(p[1] - 0.5) < 0.15:
+                salvar(est["nova"])
+                Gtk.main_quit()
+                return True
+            recomecar("Não conferiu. Toque nos alvos de novo")
+        else:
+            est["toques"].append(p)
+            if len(est["toques"]) == 4:
+                est["nova"] = calcular(est["toques"], ALVOS)
+                if est["nova"]:
+                    aplicar(est["nova"])
+                    est["msg"] = "Toque no centro para confirmar"
+                    est["resta"] = 20
+                else:
+                    recomecar("Toques imprecisos. Tente de novo")
+        area.queue_draw()
+        return True
+
+    def recomecar(msg):
+        est.update(toques=[], nova=None, msg=msg)
+        aplicar(IDENT)
+
+    def segundo():
+        est["resta"] -= 1
+        if est["resta"] <= 0:
+            aplicar(anterior)
+            Gtk.main_quit()
+            return False
+        area.queue_draw()
+        return True
+
+    area.connect("draw", desenhar)
+    area.connect("button-press-event", tocar)
+    GLib.timeout_add_seconds(1, segundo)
+    jan.show_all()
+    Gtk.main()
+
+
+def autoteste():
+    # eixos trocados, X invertido e folga nas bordas
+    tocado = [(0.9 - 0.8 * y, 0.05 + 0.9 * x) for x, y in ALVOS]
+    m = calcular(tocado, ALVOS)
+    for (x, y), (u, v) in zip(tocado, ALVOS):
+        assert abs(m[0] * x + m[1] * y + m[2] - u) < 1e-9
+        assert abs(m[3] * x + m[4] * y + m[5] - v) < 1e-9
+    assert calcular([(0.5, 0.5)] * 4, ALVOS) is None
+    print("ok")
+
+
+if __name__ == "__main__":
+    op = sys.argv[1] if len(sys.argv) > 1 else ""
+    if op == "--autoteste":
+        autoteste()
+    elif op == "--aplicar":
+        if ler():
+            aplicar(ler())
+    elif op == "--se-preciso":
+        if ler() is None and telas_de_toque():
+            calibrar()
+    else:
+        calibrar()

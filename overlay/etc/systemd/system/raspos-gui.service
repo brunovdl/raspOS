@@ -1,0 +1,26 @@
+[Unit]
+Description=Interface grafica raspOS
+After=systemd-user-sessions.service dietpi-firstboot.service dietpi-preboot.service
+Conflicts=getty@tty7.service
+# Insiste em abrir a interface, mesmo que as primeiras tentativas falhem
+StartLimitIntervalSec=0
+
+[Service]
+User=dietpi
+PAMName=login
+WorkingDirectory=/home/dietpi
+TTYPath=/dev/tty7
+TTYReset=yes
+StandardInput=tty-force
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty7
+RuntimeDirectory=raspos
+Environment=XDG_RUNTIME_DIR=/run/raspos GTK_USE_PORTAL=0 NO_AT_BRIDGE=1
+ExecStartPre=+/usr/local/sbin/raspos-ctl xorg
+ExecStart=/usr/bin/dbus-run-session -- /usr/bin/xinit /usr/local/bin/raspos-sessao -- /usr/bin/X :0 vt7 -nolisten tcp -keeptty
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

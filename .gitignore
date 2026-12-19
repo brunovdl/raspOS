@@ -1,0 +1,7 @@
+# Imagens e saidas geradas: vao nos Releases, nao no codigo
+*.img
+*.img.xz
+*.img.xz.sha256
+*.deb
+build/build.log
+build/telas/

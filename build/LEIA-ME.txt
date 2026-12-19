@@ -1,0 +1,26 @@
+raspOS - DietPi com interface de toque para tela de 3,5" (Raspberry Pi 3B+)
+==========================================================================
+
+USUARIO: dietpi   SENHA: dietpi   (troque em Ajustes > Trocar senha do sistema)
+O acesso por SSH vem ligado. Troque a senha antes de usar em rede publica.
+
+TELA EM BRANCO OU ERRADA?
+A imagem vem pronta para telas encaixadas nos pinos GPIO (chip ILI9486,
+toque XPT2046). Para outro tipo, abra o config.txt deste cartao no PC e
+troque o bloco entre "#raspos-inicio" e "#raspos-fim" pelo bloco certo do
+arquivo raspos-telas.txt, que fica nesta mesma pasta:
+  - cores negativas (branco aparece preto)  -> gpio-ips
+  - tela ligada por HDMI                    -> hdmi
+  - tela ligada por cabo flat (DSI)         -> dsi
+Imagem tremendo ou com riscos: baixe speed=20000000 para speed=16000000.
+
+Pelo SSH:  sudo raspos-ctl tela <perfil> [rotacao]
+
+TOQUE FORA DO LUGAR
+Ajustes > Calibrar toque. Se nao der para tocar, por SSH:
+  sudo raspos-ctl calibrar
+  sudo systemctl restart raspos-gui
+
+WI-FI
+Pela interface: icone Wi-Fi. Ou, antes do primeiro boot, preencha
+dietpi-wifi.txt e coloque AUTO_SETUP_NET_WIFI_ENABLED=1 em dietpi.txt.

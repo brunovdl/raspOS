@@ -1,0 +1,96 @@
+#!/usr/bin/python3
+"""Atualiza o raspOS pelos Releases do GitHub (executar como root).
+
+raspos-atualizar verificar            mostra a versão instalada e a mais nova
+raspos-atualizar instalar             instala a mais nova e reabre a interface
+raspos-atualizar instalar 1.0.0       instala uma versão específica (inclusive anterior)
+"""
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+
+API = "https://api.github.com/repos/brunovdl/raspOS/releases"
+PASTA = "/var/cache/raspos"
+
+
+def instalada():
+    r = subprocess.run(["dpkg-query", "-W", "-f", "${Version}", "raspos"], capture_output=True, text=True)
+    return r.stdout.strip() or "1.0.0"  # a primeira imagem não tinha o pacote
+
+
+def baixar(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "raspos-atualizar"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return r.read()
+
+
+def buscar(versao=None):
+    """Devolve (versao, notas, url, sha256) do release pedido, ou do mais novo."""
+    try:
+        d = json.loads(baixar(f"{API}/tags/v{versao}" if versao else f"{API}/latest"))
+    except urllib.error.HTTPError as e:
+        sys.exit("Versão não encontrada no GitHub" if e.code == 404 else f"O GitHub respondeu com erro {e.code}")
+    except OSError:
+        sys.exit("Sem acesso à internet ou ao GitHub")
+    v = d["tag_name"].lstrip("v")
+    if not re.fullmatch(r"\d+\.\d+\.\d+", v):
+        sys.exit(f"Versão inesperada: {v}")
+    for a in d["assets"]:
+        if a["name"] == f"raspos_{v}_all.deb":
+            sha = (a.get("digest") or "").removeprefix("sha256:")
+            if not sha:
+                sys.exit("O GitHub não informou a soma de verificação do pacote")
+            return v, (d.get("body") or "").strip(), a["browser_download_url"], sha
+    sys.exit(f"A versão {v} ainda não tem pacote publicado. Tente mais tarde.")
+
+
+def mais_nova(a, b):
+    return subprocess.run(["dpkg", "--compare-versions", a, "gt", b]).returncode == 0
+
+
+def instalar(versao):
+    v, _notas, url, sha = buscar(versao)
+    if not versao and not mais_nova(v, instalada()):
+        print("O raspOS já está atualizado")
+        return
+    try:
+        dados = baixar(url)
+    except OSError:
+        sys.exit("A internet caiu durante o download. Nada foi alterado.")
+    if hashlib.sha256(dados).hexdigest() != sha:
+        sys.exit("O arquivo baixado está corrompido. Nada foi alterado.")
+    os.makedirs(PASTA, exist_ok=True)
+    arq = f"{PASTA}/raspos.deb"
+    with open(arq, "wb") as f:
+        f.write(dados)
+    amb = {**os.environ, "DEBIAN_FRONTEND": "noninteractive"}
+    subprocess.run(["dpkg", "--configure", "-a"], env=amb)  # retoma uma instalação interrompida
+    cmd = ["apt-get", "install", "-y", "--allow-downgrades", "--reinstall", "-o", "DPkg::Lock::Timeout=120", arq]
+    # As listas do apt só são necessárias quando a versão traz dependências novas
+    if subprocess.run(cmd, env=amb).returncode:
+        subprocess.run(["apt-get", "update"], env=amb)
+        if subprocess.run(cmd, env=amb).returncode:
+            sys.exit("A instalação falhou. Veja: sudo journalctl -u raspos-atualizacao")
+    print(f"raspOS {v} instalado")
+    sys.stdout.flush()
+    subprocess.run(["systemctl", "restart", "raspos-gui"])
+
+
+if __name__ == "__main__":
+    op = sys.argv[1] if len(sys.argv) > 1 else ""
+    if op == "verificar":
+        atual = instalada()
+        nova, notas, _url, _sha = buscar()
+        print(atual, nova if mais_nova(nova, atual) else "-")
+        print(notas)
+    elif op == "instalar":
+        if os.geteuid():
+            sys.exit("Execute como root (sudo)")
+        instalar(sys.argv[2].lstrip("v") if len(sys.argv) > 2 else None)
+    else:
+        sys.exit(__doc__.strip())

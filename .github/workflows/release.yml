@@ -1,0 +1,28 @@
+# Ao enviar uma tag vX.Y.Z, monta o pacote e publica a versao que os aparelhos vao receber
+name: Publicar versao
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Conferir tag e scripts
+        run: |
+          test "v$(cat VERSAO)" = "$GITHUB_REF_NAME"
+          python3 -m py_compile overlay/usr/local/bin/raspos-interface overlay/usr/local/bin/raspos-calibrar overlay/usr/local/sbin/raspos-atualizar
+          find overlay -name __pycache__ -prune -exec rm -r {} +
+          python3 overlay/usr/local/bin/raspos-calibrar --autoteste
+          bash -n overlay/usr/local/sbin/raspos-ctl
+      - name: Montar pacote
+        run: bash build/pacote.sh .
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk -v v="## $(cat VERSAO)" '$0 == v { p = 1; next } /^## / { p = 0 } p' NOVIDADES.md > notas.md
+          test -s notas.md
+          gh release create "$GITHUB_REF_NAME" raspos_*_all.deb --title "raspOS $(cat VERSAO)" --notes-file notas.md

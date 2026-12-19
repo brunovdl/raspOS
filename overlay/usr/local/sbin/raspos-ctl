@@ -1,0 +1,166 @@
+#!/bin/bash
+# raspos-ctl: acoes administrativas do raspOS (executar como root)
+CFG=${RASPOS_CONFIG:-/boot/firmware/config.txt}
+CMDLINE=${RASPOS_CMDLINE:-/boot/firmware/cmdline.txt}
+CALIB=/var/lib/raspos/calibracao
+USO='Uso: raspos-ctl <comando>
+  tela                              mostra perfil e rotacao atuais
+  tela <perfil> [rotacao]           troca o perfil; rotacao: 0 90 180 270 (reinicie depois)
+       perfis: gpio, gpio-ips, hdmi, dsi
+  calibrar                          apaga a calibracao do toque (refeita ao reiniciar a interface)
+  xorg                              gera a configuracao do Xorg (usado no boot)
+  wifi-lista                        lista redes: sinal<TAB>seguranca<TAB>nome
+  wifi-conecta                      le nome e senha da entrada padrao, uma por linha
+  wifi-status                       mostra rede e IP atuais
+  senha                             le a nova senha (root e dietpi) da entrada padrao'
+erro(){ echo "$1" >&2; exit 1; }
+[[ $EUID == 0 ]] || erro 'Execute como root (sudo raspos-ctl ...)'
+
+# Arquivo vazio = sem calibracao
+zerar_calibracao(){ [[ ! -f $CALIB ]] || : > "$CALIB"; }
+
+perfil_atual(){ sed -n 's/^#raspos perfil=\([a-z-]*\) rotacao=\([0-9]*\).*/\1 \2/p' "$CFG"; }
+
+bloco_tela(){ # perfil rotacao
+	echo '#raspos-inicio  (troque com: sudo raspos-ctl tela <perfil>, ou veja LEIA-ME.txt)'
+	echo "#raspos perfil=$1 rotacao=$2"
+	echo '[all]'
+	case $1 in
+		gpio) echo 'dtparam=spi=on'; echo "dtoverlay=piscreen,speed=20000000,rotate=$2";;
+		gpio-ips) echo 'dtparam=spi=on'; echo "dtoverlay=raspos35-ips,speed=20000000,rotate=$2";;
+		hdmi)
+			printf '%s\n' 'hdmi_force_hotplug=1' 'hdmi_group=2' 'hdmi_mode=87' 'hdmi_cvt=480 320 60 6 0 0 0' 'hdmi_drive=2' \
+				"display_hdmi_rotate=$(( ($2 / 90) % 4 ))" 'dtparam=spi=on' \
+				'dtoverlay=ads7846,cs=1,penirq=25,penirq_pull=2,speed=50000,pmax=255,xohms=150';;
+		dsi) printf '%s\n' 'display_auto_detect=1' 'dtoverlay=vc4-kms-v3d';;
+	esac
+	echo '#raspos-fim'
+}
+
+tela(){
+	[[ $1 ]] || { perfil_atual; return; }
+	local atual rot
+	read -r atual rot < <(perfil_atual)
+	[[ $1 == gpio || $1 == gpio-ips || $1 == hdmi || $1 == dsi ]] || erro "Perfil desconhecido: $1"
+	if [[ $2 ]]; then rot=$2
+	elif [[ $1 == gpio* && $atual == gpio* ]]; then :
+	elif [[ $1 == gpio* ]]; then rot=90
+	else rot=0; fi
+	[[ $rot =~ ^(0|90|180|270)$ ]] || erro "Rotacao invalida: $rot"
+	sed -i '/^#raspos-inicio/,/^#raspos-fim/d' "$CFG" || erro 'Falha ao gravar config.txt'
+	bloco_tela "$1" "$rot" >> "$CFG"
+	# No SPI o console aparece no segundo framebuffer (fb1)
+	sed -i 's/ *fbcon=map:[0-9]*//' "$CMDLINE"
+	[[ $1 == gpio* ]] && sed -i '1s/$/ fbcon=map:10/' "$CMDLINE"
+	zerar_calibracao
+	sync
+	echo "Perfil $1, rotacao $rot. Reinicie para aplicar."
+}
+
+xorg(){
+	local saida=/etc/X11/xorg.conf.d/20-raspos-tela.conf fb='' n i
+	mkdir -p "${saida%/*}"
+	# O modulo da tela SPI pode demorar alguns segundos para carregar
+	local espera=1
+	[[ $(perfil_atual) == gpio* ]] && espera=20
+	for ((i=0; i<espera; i++)); do
+		for n in /sys/class/graphics/fb*/name; do
+			[[ -f $n && $(<"$n") == *ili9486* ]] && { fb=${n%/name}; fb=/dev/${fb##*/}; break 2; }
+		done
+		((espera > 1)) && sleep 0.5
+	done
+	if [[ ! $fb ]]; then
+		# DRM/KMS (DSI): o Xorg detecta sozinho. Sem DRM: framebuffer do firmware (HDMI).
+		compgen -G '/dev/dri/card*' > /dev/null && { echo '# Tela KMS: o Xorg detecta sozinho' > "$saida"; echo 'Xorg: automatico (KMS)'; return; }
+		fb=/dev/fb0
+	fi
+	cat > "$saida" <<_EOF_
+# Gerado por raspos-ctl a cada boot
+Section "Device"
+	Identifier "raspOS"
+	Driver "fbdev"
+	Option "fbdev" "$fb"
+EndSection
+Section "Screen"
+	Identifier "raspOS"
+	Device "raspOS"
+EndSection
+_EOF_
+	echo "Xorg: $fb"
+}
+
+iface_wifi(){ local i; for i in /sys/class/net/*/wireless; do [[ -d $i ]] && { i=${i%/wireless}; echo "${i##*/}"; return 0; }; done; return 1; }
+
+wifi_lista(){
+	local w; w=$(iface_wifi) || erro 'Nenhum adaptador Wi-Fi encontrado'
+	rfkill unblock wifi 2> /dev/null
+	ip link set "$w" up || erro 'Falha ao ligar o Wi-Fi'
+	local s n
+	for n in 1 2 3; do s=$(iw dev "$w" scan 2> /dev/null) && break; sleep 2; done
+	[[ $s ]] || erro 'Nenhuma rede encontrada'
+	awk 'function sai(){ if (nome != "") printf "%d\t%s\t%s\n", sinal, seg, nome }
+		/^BSS /{ sai(); nome=""; seg="aberta"; sinal=-100 }
+		/^\tsignal:/{ sinal=$2 }
+		/^\tSSID: /{ nome=substr($0, 8) }
+		/^\tcapability:.*Privacy/{ if (seg == "aberta") seg="wep" }
+		/^\t(RSN|WPA):/{ seg="wpa" }
+		END{ sai() }' <<< "$s" | sort -t$'\t' -k1,1nr | awk -F'\t' '!v[$3]++' |
+	while IFS= read -r n; do
+		# O iw escreve acentos como \xNN; ignora nomes ocultos ou com caracteres de controle
+		[[ $n == *'\x0'* || $n == *'\x1'* ]] || printf '%b\n' "$n"
+	done
+}
+
+wifi_conecta(){
+	local nome senha w i vaga=''
+	IFS= read -r nome; IFS= read -r senha
+	[[ $nome ]] || erro 'Nome da rede vazio'
+	[[ ! $senha ]] || (( ${#senha} >= 8 && ${#senha} <= 64 )) || erro 'A senha deve ter de 8 a 63 caracteres'
+	w=$(iface_wifi) || erro 'Nenhum adaptador Wi-Fi encontrado'
+	# Usa o banco de redes do proprio DietPi (5 posicoes), para o dietpi-config continuar funcionando
+	local db=/var/lib/dietpi/dietpi-wifi.db
+	[[ -f $db ]] || { [[ -f /boot/dietpi-wifi.txt ]] && mv /boot/dietpi-wifi.txt "$db"; }
+	local -a aWIFI_SSID aWIFI_KEY aWIFI_KEYMGR
+	# shellcheck disable=SC1090
+	[[ -f $db ]] && . "$db"
+	for i in 0 1 2 3 4; do [[ ${aWIFI_SSID[i]} == "$nome" ]] && { vaga=$i; break; }; done
+	[[ $vaga ]] || for i in 0 1 2 3 4; do [[ ${aWIFI_SSID[i]} ]] || { vaga=$i; break; }; done
+	vaga=${vaga:-4}
+	{
+		printf 'aWIFI_SSID[%d]=%q\n' "$vaga" "$nome"
+		printf 'aWIFI_KEY[%d]=%q\n' "$vaga" "$senha"
+		[[ $senha ]] && echo "aWIFI_KEYMGR[$vaga]='WPA-PSK'" || echo "aWIFI_KEYMGR[$vaga]='NONE'"
+	} >> "$db"
+	export G_INTERACTIVE=0
+	/boot/dietpi/func/dietpi-wifidb 1 > /dev/null || erro 'Falha ao gravar a rede'
+	# --force: mantem a rede cabeada ativa junto com o Wi-Fi
+	/boot/dietpi/dietpi-network apply "$w" --enable --dhcp --client --force > /var/log/raspos-wifi.log 2>&1
+	for ((i=0; i<40; i++)); do
+		[[ $(iw dev "$w" link 2> /dev/null) == *"SSID: $nome"* && $(ip -4 -o addr show "$w") == *inet* ]] && { echo "Conectado a $nome"; return 0; }
+		sleep 0.5
+	done
+	erro 'Nao conectou. Confira a senha e o sinal.'
+}
+
+wifi_status(){
+	local w; w=$(iface_wifi) && iw dev "$w" link 2> /dev/null | sed -n 's/^\tSSID: /rede=/p'
+	ip -4 -o addr show scope global | awk '{sub(/\/.*/, "", $4); print "ip=" $4 " (" $2 ")"}'
+}
+
+senha(){
+	local s; IFS= read -r s
+	(( ${#s} >= 6 && ${#s} <= 100 )) || erro 'A senha deve ter pelo menos 6 caracteres'
+	printf 'root:%s\ndietpi:%s\n' "$s" "$s" | chpasswd || erro 'Falha ao trocar a senha'
+	echo 'Senha alterada'
+}
+
+case $1 in
+	tela) tela "$2" "$3";;
+	calibrar) zerar_calibracao; echo 'Calibracao apagada';;
+	xorg) xorg;;
+	wifi-lista) wifi_lista;;
+	wifi-conecta) wifi_conecta;;
+	wifi-status) wifi_status;;
+	senha) senha;;
+	*) echo "$USO"; [[ ! $1 || $1 == -h || $1 == --help ]];;
+esac

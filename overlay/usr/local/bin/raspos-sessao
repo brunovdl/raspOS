@@ -1,0 +1,13 @@
+#!/bin/sh
+# Sessao grafica do raspOS (iniciada por raspos-gui.service via xinit)
+export XDG_CURRENT_DESKTOP=raspOS DESKTOP_SESSION=raspos
+xset s off -dpms s noblank 2>/dev/null
+xsetroot -solid '#14181c'
+raspos-calibrar --aplicar
+openbox --config-file /etc/xdg/openbox/raspos.xml &
+unclutter --hide-on-touch --timeout 5 --fork
+# Primeira vez com tela de toque: calibrar antes de mostrar a interface
+raspos-calibrar --se-preciso
+onboard >/dev/null 2>&1 &
+# Se a interface falhar, volta sozinha; so termina junto com o X
+while xset q >/dev/null 2>&1; do raspos-interface; sleep 1; done

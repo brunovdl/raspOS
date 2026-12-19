@@ -1,0 +1,593 @@
+#!/usr/bin/python3
+"""Interface do raspOS: barra superior, tela inicial e ajustes para telas pequenas de toque."""
+import os
+import subprocess
+import threading
+import time
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("GdkX11", "3.0")
+gi.require_version("Wnck", "3.0")
+from gi.repository import Gdk, GdkX11, Gio, GLib, Gtk, Pango, Wnck  # noqa: E402,F401
+
+BARRA = 38
+CSS = b"""
+* { -gtk-icon-style: symbolic; }
+window.inicio, .pagina { background: #14181c; color: #edeff1; }
+window.barra { background: #0c0f11; color: #edeff1; }
+.barra button { border: none; border-radius: 0; background: none; box-shadow: none; padding: 0; min-width: 44px; min-height: 38px; color: #edeff1; }
+.barra button:active { background: #2b343b; }
+.barra .fechar { color: #ff8a7a; }
+.titulo { font-weight: bold; }
+.relogio { font-weight: bold; padding: 0 8px; }
+.app { border: none; background: none; box-shadow: none; padding: 4px 0; color: #edeff1; border-radius: 12px; }
+.app:active { background: #2b343b; }
+.bloco { border-radius: 14px; min-width: 52px; min-height: 52px; color: #ffffff; }
+.azul { background: #2f6fce; } .verde { background: #23845c; } .cinza { background: #4a5661; }
+.laranja { background: #b8591c; } .roxo { background: #7650b5; } .vermelho { background: #b83a3a; }
+.turquesa { background: #1b7f88; }
+.linha, .acao { background: #222a30; color: #edeff1; border: none; box-shadow: none; border-radius: 10px; padding: 8px 12px; min-height: 30px; }
+.linha:active, .acao:active { background: #35414a; }
+.principal { background: #2f6fce; }
+.perigo { background: #b83a3a; }
+.ativo { background: #23584a; }
+.aviso { color: #ffcf70; }
+.fraco { color: #a9b4bc; }
+entry { min-height: 36px; background: #0c0f11; color: #edeff1; border: 1px solid #4a5661; border-radius: 8px; }
+scale trough { min-height: 10px; } scale slider { min-width: 28px; min-height: 28px; }
+"""
+
+TERMINAL = "lxterminal"
+# (nome, ícone, cor, comando ou nome de página)
+APPS = [
+    ("Internet", "web-browser-symbolic", "azul", ["chromium"]),
+    ("Arquivos", "folder-symbolic", "laranja", ["pcmanfm"]),
+    ("Terminal", "utilities-terminal-symbolic", "cinza", [TERMINAL]),
+    ("Wi-Fi", "network-wireless-symbolic", "turquesa", "wifi"),
+    ("Texto", "accessories-text-editor-symbolic", "verde", ["mousepad"]),
+    ("Som", "audio-volume-high-symbolic", "roxo", "som"),
+    ("Ajustes", "preferences-system-symbolic", "cinza", "ajustes"),
+    ("Desligar", "system-shutdown-symbolic", "vermelho", "energia"),
+    ("Fotos", "image-x-generic-symbolic", "laranja", ["gpicview"]),
+    ("Calculadora", "accessories-calculator-symbolic", "cinza", ["galculator"]),
+    ("Tarefas", "applications-system-symbolic", "verde", ["lxtask"]),
+    ("Programas", "system-software-install-symbolic", "azul",
+     [TERMINAL, "-e", "sudo /boot/dietpi/dietpi-software"]),
+]
+# Já estão na lista acima ou não fazem sentido no menu
+OCULTOS = {"chromium.desktop", "pcmanfm.desktop", "lxterminal.desktop", "org.xfce.mousepad.desktop",
+           "galculator.desktop", "lxtask.desktop", "pcmanfm-desktop-pref.desktop", "onboard.desktop",
+           "onboard-settings.desktop", "org.xfce.mousepad-settings.desktop", "openbox.desktop",
+           "mpv.desktop", "gpicview.desktop", "lxsession-default-apps.desktop", "libfm-pref-apps.desktop"}
+
+
+def ctl(*args, entrada=None):
+    """Executa raspos-ctl como root. Devolve (ok, texto)."""
+    r = subprocess.run(["sudo", "-n", "/usr/local/sbin/raspos-ctl", *args],
+                       input=entrada, capture_output=True, text=True, errors="replace")
+    return r.returncode == 0, (r.stdout if r.returncode == 0 else r.stderr).strip()
+
+
+def em_segundo_plano(funcao, depois):
+    """Roda funcao() em outra thread e entrega o resultado a depois() na interface."""
+    threading.Thread(target=lambda: GLib.idle_add(depois, funcao()), daemon=True).start()
+
+
+def com_classe(w, *classes):
+    for c in classes:
+        w.get_style_context().add_class(c)
+    return w
+
+
+def botao(texto, acao, *classes):
+    b = com_classe(Gtk.Button(label=texto), *(classes or ("acao",)))
+    b.connect("clicked", lambda _b: acao())
+    return b
+
+
+def rotulo(texto, *classes):
+    r = com_classe(Gtk.Label(label=texto, xalign=0), *classes)
+    r.set_line_wrap(True)
+    return r
+
+
+def abrir(cmd):
+    try:
+        subprocess.Popen(cmd, start_new_session=True, cwd=os.path.expanduser("~"))
+    except OSError as e:
+        print("falha ao abrir", cmd, e, flush=True)
+
+
+def teclado(metodo):
+    """Show, Hide ou ToggleVisible no Onboard (iniciado na sessão)."""
+    abrir(["dbus-send", "--type=method_call", "--dest=org.onboard.Onboard",
+           "/org/onboard/Onboard/Keyboard", f"org.onboard.Onboard.Keyboard.{metodo}"])
+
+
+class Barra(Gtk.Window):
+    def __init__(self, app):
+        super().__init__(title="raspOS barra")
+        self.app = app
+        com_classe(self, "barra")
+        self.set_type_hint(Gdk.WindowTypeHint.DOCK)
+        largura = Gdk.Screen.get_default().get_width()
+        self.set_size_request(largura, BARRA)
+        self.set_default_size(largura, BARRA)
+        self.move(0, 0)
+        caixa = Gtk.Box()
+        self.add(caixa)
+
+        def icone(nome, acao, dica):
+            b = Gtk.Button()
+            b.set_image(Gtk.Image.new_from_icon_name(nome, Gtk.IconSize.LARGE_TOOLBAR))
+            b.set_can_focus(False)
+            b.get_accessible().set_name(dica)
+            b.connect("clicked", lambda _b: acao())
+            return b
+
+        caixa.pack_start(icone("go-home-symbolic", app.inicio, "Início"), False, False, 0)
+        self.janelas = icone("view-paged-symbolic", app.menu_janelas, "Apps abertos")
+        self.janelas.set_always_show_image(True)
+        caixa.pack_start(self.janelas, False, False, 0)
+        self.titulo = com_classe(Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END), "titulo")
+        caixa.pack_start(self.titulo, True, True, 4)
+        self.rede = Gtk.Image()
+        caixa.pack_start(self.rede, False, False, 4)
+        self.relogio = com_classe(Gtk.Label(), "relogio")
+        caixa.pack_start(self.relogio, False, False, 0)
+        caixa.pack_start(icone("input-keyboard-symbolic", lambda: teclado("ToggleVisible"), "Teclado"),
+                         False, False, 0)
+        self.fechar = com_classe(icone("window-close-symbolic", app.fechar, "Fechar"), "fechar")
+        caixa.pack_start(self.fechar, False, False, 0)
+        self.show_all()
+        # Reserva o topo para as janelas maximizadas não cobrirem a barra
+        xid = self.get_window().get_xid()
+        strut = f"0, 0, {BARRA}, 0, 0, 0, 0, 0, 0, {largura - 1}, 0, 0"
+        for prop, valor in (("_NET_WM_STRUT_PARTIAL", strut), ("_NET_WM_STRUT", f"0, 0, {BARRA}, 0")):
+            subprocess.run(["xprop", "-id", str(xid), "-f", prop, "32c", "-set", prop, valor])
+        self.atualizar()
+        GLib.timeout_add_seconds(5, self.atualizar)
+
+    def atualizar(self):
+        self.relogio.set_text(time.strftime("%H:%M"))
+        self.rede.set_from_icon_name(icone_rede(), Gtk.IconSize.MENU)
+        return True
+
+
+def icone_rede():
+    base = "/sys/class/net"
+    tipo = "network-offline-symbolic"
+    for i in sorted(os.listdir(base)):
+        try:
+            with open(f"{base}/{i}/operstate") as f:
+                ligado = f.read().strip() == "up"
+        except OSError:
+            continue
+        if i != "lo" and ligado:
+            if os.path.isdir(f"{base}/{i}/wireless"):
+                return "network-wireless-signal-excellent-symbolic"
+            tipo = "network-wired-symbolic"
+    return tipo
+
+
+class Pagina(Gtk.Window):
+    """Janela comum (maximizada pelo openbox) com conteúdo rolável."""
+
+    def __init__(self, titulo):
+        super().__init__(title=titulo)
+        com_classe(self, "pagina")
+        self.set_default_size(300, 200)
+        rolagem = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self.caixa = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=10)
+        rolagem.add(self.caixa)
+        self.add(rolagem)
+
+    def por(self, *widgets):
+        for w in widgets:
+            self.caixa.pack_start(w, False, False, 0)
+        self.show_all()
+
+    def limpar(self):
+        for w in self.caixa.get_children():
+            w.destroy()
+
+
+class Wifi(Pagina):
+    def __init__(self):
+        super().__init__("Wi-Fi")
+        self.connect("destroy", lambda _w: teclado("Hide"))
+        self.viva = True
+        self.connect("destroy", lambda _w: setattr(self, "viva", False))
+        self.procurar()
+
+    def procurar(self):
+        self.limpar()
+        self.por(rotulo("Procurando redes…", "fraco"))
+        em_segundo_plano(lambda: (ctl("wifi-status"), ctl("wifi-lista")), self.listar)
+
+    def listar(self, resultado):
+        if not self.viva:
+            return
+        (_, status), (ok, lista) = resultado
+        self.limpar()
+        atual = dict(l.split("=", 1) for l in status.splitlines() if "=" in l)
+        if "ip" in atual:
+            self.por(rotulo(f"Conectado: {atual.get('rede', 'rede cabeada')}\n{atual['ip']}", "fraco"))
+        if not ok or not lista:
+            self.por(rotulo(lista or "Nenhuma rede encontrada", "aviso"))
+        else:
+            for linha in lista.splitlines():
+                campos = linha.split("\t", 2)
+                if len(campos) == 3:
+                    self.por(self.rede(*campos, campos[2] == atual.get("rede")))
+        self.por(botao("Procurar de novo", self.procurar))
+
+    def rede(self, sinal, seg, nome, ativa):
+        b = com_classe(Gtk.Button(), "linha", *(["ativo"] if ativa else []))
+        c = Gtk.Box(spacing=10)
+        nivel = next(n for lim, n in ((-55, "excellent"), (-65, "good"), (-75, "ok"), (-999, "weak"))
+                     if int(float(sinal)) >= lim)
+        c.pack_start(Gtk.Image.new_from_icon_name(f"network-wireless-signal-{nivel}-symbolic",
+                                                  Gtk.IconSize.LARGE_TOOLBAR), False, False, 0)
+        c.pack_start(Gtk.Label(label=nome, xalign=0, ellipsize=Pango.EllipsizeMode.END), True, True, 0)
+        if seg != "aberta":
+            c.pack_end(Gtk.Image.new_from_icon_name("network-wireless-encrypted-symbolic",
+                                                    Gtk.IconSize.MENU), False, False, 0)
+        b.add(c)
+        b.connect("clicked", lambda _b: self.conectar(nome) if seg == "aberta" else self.pedir_senha(nome, seg))
+        return b
+
+    def pedir_senha(self, nome, seg):
+        self.limpar()
+        if seg == "wep":
+            self.por(rotulo("Redes WEP não são aceitas aqui. Use Ajustes > Sistema DietPi.", "aviso"),
+                     botao("Voltar", self.procurar))
+            return
+        campo = Gtk.Entry(visibility=False, placeholder_text="Senha", activates_default=False)
+        ver = Gtk.CheckButton(label="Mostrar senha")
+        ver.connect("toggled", lambda b: campo.set_visibility(b.get_active()))
+        conectar = botao("Conectar", lambda: self.conectar(nome, campo.get_text()), "acao", "principal")
+        campo.connect("activate", lambda _e: conectar.clicked())
+        linha = Gtk.Box(spacing=8, homogeneous=True)
+        linha.pack_start(botao("Voltar", self.procurar), True, True, 0)
+        linha.pack_start(conectar, True, True, 0)
+        self.por(rotulo(nome, "titulo"), campo, linha, ver)
+        campo.grab_focus()
+        teclado("Show")
+
+    def conectar(self, nome, senha=""):
+        teclado("Hide")
+        self.limpar()
+        self.por(rotulo(f"Conectando a {nome}…", "fraco"))
+
+        def fim(r):
+            if self.viva:
+                self.limpar()
+                self.por(rotulo(r[1], *([] if r[0] else ["aviso"])), botao("Ver redes", self.procurar))
+        em_segundo_plano(lambda: ctl("wifi-conecta", entrada=f"{nome}\n{senha}\n"), fim)
+
+
+class Som(Pagina):
+    def __init__(self):
+        super().__init__("Som")
+        controle = None
+        for nome in ("Master", "PCM", "HDMI", "Headphone"):
+            r = subprocess.run(["amixer", "-M", "sget", nome], capture_output=True, text=True)
+            if r.returncode == 0 and "%" in r.stdout:
+                controle = nome
+                atual = int(r.stdout.split("[")[1].split("%")[0])
+                break
+        if not controle:
+            self.por(rotulo("Nenhuma saída de som encontrada.", "aviso"))
+            return
+        escala = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5)
+        escala.set_value(atual)
+        escala.connect("value-changed", lambda e: abrir(
+            ["amixer", "-q", "-M", "sset", controle, f"{int(e.get_value())}%", "unmute"]))
+        self.por(rotulo("Volume", "titulo"), escala,
+                 botao("Testar", lambda: abrir(["speaker-test", "-t", "sine", "-f", "440", "-l", "1"])))
+
+
+class Energia(Pagina):
+    def __init__(self):
+        super().__init__("Desligar")
+        self.por(botao("Desligar agora", lambda: abrir(["sudo", "poweroff"]), "acao", "perigo"),
+                 botao("Reiniciar", lambda: abrir(["sudo", "reboot"])),
+                 botao("Cancelar", self.destroy))
+
+
+class Ajustes(Pagina):
+    def __init__(self):
+        super().__init__("Ajustes")
+        self.menu()
+
+    def menu(self):
+        self.limpar()
+        self.por(botao("Atualizar o raspOS", lambda: APP.pagina("atualizar")),
+                 botao("Calibrar toque", lambda: abrir(["raspos-calibrar"])),
+                 botao("Girar a tela 180°", self.girar),
+                 botao("Tipo de tela", self.tipo_tela),
+                 botao("Trocar senha do sistema", self.senha),
+                 botao("Sistema DietPi (avançado)",
+                       lambda: abrir([TERMINAL, "-e", "sudo /boot/dietpi/dietpi-config"])),
+                 botao("Sobre", self.sobre))
+
+    def resultado(self, r, reiniciar=False):
+        self.limpar()
+        self.por(rotulo(r[1], *([] if r[0] else ["aviso"])))
+        if r[0] and reiniciar:
+            self.por(botao("Reiniciar agora", lambda: abrir(["sudo", "reboot"]), "acao", "principal"))
+        self.por(botao("Voltar", self.menu))
+
+    def girar(self):
+        _, t = ctl("tela")
+        perfil, rot = (t.split() + ["gpio", "90"])[:2] if len(t.split()) >= 2 else ("gpio", "90")
+        if perfil == "dsi":
+            self.resultado((False, "Na tela DSI, gire pelo cmdline.txt (veja o LEIA-ME)."))
+            return
+        self.resultado(ctl("tela", perfil, str((int(rot) + 180) % 360)), True)
+
+    def tipo_tela(self):
+        self.limpar()
+        self.por(rotulo("Se escolher errado, a tela fica em branco. Para voltar, edite o config.txt "
+                        "do cartão no PC (veja o LEIA-ME).", "aviso"))
+        atual = (ctl("tela")[1].split() or [""])[0]
+        for p, nome in (("gpio", "Pinos GPIO (padrão)"), ("gpio-ips", "Pinos GPIO, cores negativas"),
+                        ("hdmi", "HDMI 480x320 + toque"), ("dsi", "Cabo flat DSI")):
+            self.por(botao(nome, lambda p=p: self.resultado(ctl("tela", p), True),
+                           "acao", *(["ativo"] if p == atual else [])))
+        self.por(botao("Voltar", self.menu))
+
+    def senha(self):
+        self.limpar()
+        campo = Gtk.Entry(placeholder_text="Nova senha (6 ou mais caracteres)")
+
+        def trocar():
+            teclado("Hide")
+            self.resultado(ctl("senha", entrada=campo.get_text() + "\n"))
+        linha = Gtk.Box(spacing=8, homogeneous=True)
+        linha.pack_start(botao("Voltar", lambda: (teclado("Hide"), self.menu())), True, True, 0)
+        linha.pack_start(botao("Trocar", trocar, "acao", "principal"), True, True, 0)
+        self.por(rotulo("Vale para os usuários root e dietpi (SSH).", "fraco"), campo, linha)
+        campo.grab_focus()
+        teclado("Show")
+
+    def sobre(self):
+        def ler(arq):
+            try:
+                with open(arq) as f:
+                    return f.read().replace("\0", "").strip()
+            except OSError:
+                return "?"
+        mem = dict(l.split(":")[:2] for l in ler("/proc/meminfo").splitlines() if ":" in l)
+        livre, total = (int(mem[k].split()[0]) // 1024 for k in ("MemAvailable", "MemTotal"))
+        disco = os.statvfs("/")
+        temp = ler("/sys/class/thermal/thermal_zone0/temp")
+        temp = f"{int(temp) / 1000:.0f} °C" if temp.isdigit() else "?"
+        self.limpar()
+        self.por(rotulo(f"raspOS {ler('/usr/local/share/raspos/versao')}, baseado em DietPi", "titulo"),
+                 rotulo(f"{ler('/proc/device-tree/model')}\n"
+                        f"Memória livre: {livre} de {total} MB\n"
+                        f"Cartão livre: {disco.f_bavail * disco.f_frsize / 1e9:.1f} GB\n"
+                        f"Temperatura: {temp}\n{ctl('wifi-status')[1]}"),
+                 botao("Voltar", self.menu))
+
+
+class Janelas(Pagina):
+    """Apps abertos: tocar no nome mostra o app, tocar no ✕ fecha."""
+
+    def __init__(self, app):
+        super().__init__("Apps abertos")
+        self.app = app
+        self.mostrados = None
+        self.set_skip_taskbar_hint(True)  # não aparece na própria lista
+        self.listar()
+
+    def listar(self):
+        janelas = self.app.normais()
+        chave = [(w.get_xid(), w.get_name()) for w in janelas]
+        if chave == self.mostrados:
+            return
+        self.mostrados = chave
+        self.limpar()
+        if not janelas:
+            self.por(rotulo("Nenhum app aberto", "fraco"), botao("Voltar ao início", self.destroy))
+            return
+        for w in janelas:
+            linha = Gtk.Box(spacing=8)
+            nome = botao("", lambda w=w: self.mostrar(w), "linha")
+            nome.get_child().destroy()
+            nome.add(Gtk.Label(label=w.get_name(), xalign=0, ellipsize=Pango.EllipsizeMode.END))
+            x = com_classe(Gtk.Button(), "linha", "perigo")
+            x.set_image(Gtk.Image.new_from_icon_name("window-close-symbolic", Gtk.IconSize.LARGE_TOOLBAR))
+            x.get_accessible().set_name(f"Fechar {w.get_name()}")
+            x.connect("clicked", lambda _b, w=w: w.close(Gtk.get_current_event_time()))
+            linha.pack_start(nome, True, True, 0)
+            linha.pack_start(x, False, False, 0)
+            self.por(linha)
+        if len(janelas) > 1:
+            self.por(botao("Fechar todos", self.fechar_todos, "acao", "perigo"))
+
+    def mostrar(self, w):
+        w.activate(Gtk.get_current_event_time())
+        self.destroy()
+
+    def fechar_todos(self):
+        for w in self.app.normais():
+            w.close(Gtk.get_current_event_time())
+
+
+class Atualizar(Pagina):
+    PROGRAMA = "/usr/local/sbin/raspos-atualizar"
+
+    def __init__(self):
+        super().__init__("Atualizar o raspOS")
+        self.viva = True
+        self.connect("destroy", lambda _w: setattr(self, "viva", False))
+        self.verificar()
+
+    def rodar(self, cmd, depois):
+        def fim(r):
+            if self.viva:
+                self.limpar()
+                depois(r)
+        em_segundo_plano(lambda: subprocess.run(cmd, capture_output=True, text=True), fim)
+
+    def verificar(self):
+        self.limpar()
+        self.por(rotulo("Procurando atualizações…", "fraco"))
+        self.rodar([self.PROGRAMA, "verificar"], self.mostrar)
+
+    def mostrar(self, r):
+        if r.returncode:
+            self.por(rotulo(r.stderr.strip() or "Falha ao procurar atualizações", "aviso"),
+                     botao("Tentar de novo", self.verificar))
+            return
+        versoes, _, notas = r.stdout.partition("\n")
+        atual, nova = versoes.split()
+        if nova == "-":
+            self.por(rotulo("O raspOS está atualizado", "titulo"), rotulo(f"Versão {atual}", "fraco"),
+                     botao("Procurar de novo", self.verificar))
+            return
+        self.por(rotulo(f"Versão {nova} disponível (atual: {atual})", "titulo"),
+                 botao("Atualizar agora", self.instalar, "acao", "principal"),
+                 rotulo("Os apps abertos serão fechados.", "aviso"), rotulo(notas.strip()))
+
+    def instalar(self):
+        self.limpar()
+        self.por(rotulo("Atualizando… Não desligue o aparelho. A interface reabre sozinha.", "aviso"))
+        # Unidade própria: reiniciar a interface não pode interromper a instalação
+        self.rodar(["sudo", "-n", "systemd-run", "--quiet", "--wait", "--collect", "--unit=raspos-atualizacao",
+                    self.PROGRAMA, "instalar"],
+                   lambda r: self.por(rotulo("A atualização não foi concluída. Confira a internet e tente de novo."
+                                             if r.returncode else "O raspOS já está atualizado", "aviso"),
+                                      botao("Voltar", self.verificar)))
+
+
+PAGINAS = {"atualizar": Atualizar, "wifi": Wifi, "som": Som, "ajustes": Ajustes, "energia": Energia}
+
+
+class App:
+    def __init__(self):
+        css = Gtk.CssProvider()
+        css.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css,
+                                                 Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme", True)
+        self.abertas = {}
+        self.tela = Wnck.Screen.get_default()
+        self.criar_inicio()
+        self.barra = Barra(self)
+        for sinal in ("active-window-changed", "window-opened", "window-closed"):
+            self.tela.connect(sinal, lambda *_a: self.atualizar_janelas())
+        Gio.AppInfoMonitor.get().connect("changed", lambda _m: self.preencher())
+        self.atualizar_janelas()
+
+    # Tela inicial
+    def criar_inicio(self):
+        j = self.fundo = com_classe(Gtk.Window(title="raspOS início"), "inicio")
+        j.set_type_hint(Gdk.WindowTypeHint.DESKTOP)
+        s = Gdk.Screen.get_default()
+        j.set_default_size(s.get_width(), s.get_height())
+        rolagem = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, margin_top=BARRA)
+        self.grade = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, margin=6,
+                                 min_children_per_line=max(2, s.get_width() // 118),
+                                 max_children_per_line=max(2, s.get_width() // 118),
+                                 row_spacing=10, valign=Gtk.Align.START)
+        rolagem.add(self.grade)
+        j.add(rolagem)
+        self.preencher()
+        j.show_all()
+
+    def preencher(self):
+        for w in self.grade.get_children():
+            w.destroy()
+        for nome, icone, cor, alvo in APPS:
+            acao = (lambda a=alvo: self.pagina(a)) if isinstance(alvo, str) else (lambda a=alvo: abrir(a))
+            img = Gtk.Image.new_from_icon_name(icone, Gtk.IconSize.DIALOG)
+            img.set_pixel_size(28)
+            bloco = com_classe(Gtk.Box(halign=Gtk.Align.CENTER), "bloco", cor)
+            bloco.pack_start(img, True, True, 0)
+            self.grade.add(self.atalho(nome, bloco, acao))
+        extras = [a for a in Gio.AppInfo.get_all() if a.should_show() and a.get_id() not in OCULTOS]
+        for a in sorted(extras, key=lambda a: a.get_display_name().lower()):
+            img = Gtk.Image(gicon=a.get_icon() or Gio.ThemedIcon.new("application-x-executable"))
+            img.set_pixel_size(48)
+            img.set_size_request(52, 52)
+            self.grade.add(self.atalho(a.get_display_name(), img, lambda a=a: a.launch([], None)))
+        self.grade.show_all()
+
+    def atalho(self, nome, icone, acao):
+        b = com_classe(Gtk.Button(can_focus=False), "app")
+        c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        c.pack_start(icone, False, False, 0)
+        c.pack_start(Gtk.Label(label=nome, ellipsize=Pango.EllipsizeMode.END, max_width_chars=12),
+                     False, False, 0)
+        b.add(c)
+
+        def clicar(_b):
+            # Evita abrir duas vezes: programas demoram alguns segundos no Pi
+            b.set_sensitive(False)
+            GLib.timeout_add(2500, lambda: b.set_sensitive(True) and False)
+            self.barra.titulo.set_text(f"Abrindo {nome}…")
+            GLib.timeout_add_seconds(10, lambda: self.atualizar_janelas() and False)
+            acao()
+        b.connect("clicked", clicar)
+        return b
+
+    def pagina(self, nome):
+        j = self.abertas.get(nome)
+        if not j:
+            j = self.abertas[nome] = PAGINAS[nome]()
+            j.connect("destroy", lambda _w: self.abertas.pop(nome, None))
+        j.show_all()
+        j.present()
+
+    # Janelas
+    def normais(self):
+        tipos = (Wnck.WindowType.NORMAL, Wnck.WindowType.DIALOG, Wnck.WindowType.UTILITY)
+        return [w for w in self.tela.get_windows()
+                if w.get_window_type() in tipos and not w.is_skip_tasklist()]
+
+    def ativa(self):
+        w = self.tela.get_active_window()
+        return w if w in self.normais() else None
+
+    def atualizar_janelas(self):
+        w = self.ativa()
+        self.barra.titulo.set_text(w.get_name() if w else "raspOS")
+        self.barra.fechar.set_visible(bool(w))
+        abertos = len(self.normais())
+        self.barra.janelas.set_visible(bool(abertos))
+        self.barra.janelas.set_label(str(abertos))
+        lista = self.abertas.get("janelas")
+        if lista:
+            lista.listar()
+
+    def inicio(self):
+        teclado("Hide")
+        self.tela.toggle_showing_desktop(True)
+
+    def fechar(self):
+        w = self.ativa()
+        if w:
+            w.close(Gtk.get_current_event_time())
+
+    def menu_janelas(self):
+        j = self.abertas.get("janelas")
+        if j and j.is_active():
+            j.destroy()
+            return
+        if not j:
+            j = self.abertas["janelas"] = Janelas(self)
+            j.connect("destroy", lambda _w: self.abertas.pop("janelas", None))
+        j.show_all()
+        j.present()
+
+
+if __name__ == "__main__":
+    APP = App()
+    Gtk.main()

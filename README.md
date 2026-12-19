@@ -1,0 +1,31 @@
+# raspOS
+
+DietPi (Debian 13) com interface de toque em português para telas de 3,5" (480x320) no Raspberry Pi 3B+.
+
+![Tela inicial](docs/tela-inicial.png)
+
+## Atualizar um aparelho
+**Ajustes > Atualizar o raspOS**, ou por SSH: `sudo raspos-atualizar instalar`.
+Para voltar a uma versão: `sudo raspos-atualizar instalar 1.1.0`.
+
+Quem gravou a imagem 1.0.0 precisa instalar o primeiro pacote uma única vez, no Terminal do Pi:
+
+```
+curl -LO https://github.com/brunovdl/raspOS/releases/download/v1.1.0/raspos_1.1.0_all.deb
+sudo apt install ./raspos_1.1.0_all.deb
+sudo reboot
+```
+
+## Lançar uma versão
+1. Mude os arquivos em `overlay/` (a pasta espelha o sistema do Pi).
+2. Programas novos necessários vão em `build/dependencias.txt`.
+3. Aumente o número em `VERSAO` e descreva as mudanças em `NOVIDADES.md`.
+4. Envie o commit e a tag: `git tag v1.2.0` e `git push origin main v1.2.0`.
+
+O GitHub monta o pacote e publica o Release. Os aparelhos passam a ver a versão nova.
+
+## Gerar a imagem completa
+Coloque a imagem `DietPi_RPi234.img` nesta pasta, abra o Docker Desktop e rode `.\gerar-imagem.ps1`.
+Perfis de tela e solução de problemas: [LEIA-ME.txt](build/LEIA-ME.txt).
+
+O raspOS não é afiliado ao [DietPi](https://dietpi.com) nem à Raspberry Pi.

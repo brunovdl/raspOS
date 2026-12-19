@@ -1,0 +1,12 @@
+#!/bin/sh
+# Roda ao instalar e a cada atualizacao do raspOS. Deve poder rodar varias vezes sem efeito colateral.
+set -e
+[ "$1" = configure ] || exit 0
+for g in video audio input render tty netdev plugdev; do
+	getent group "$g" > /dev/null && usermod -aG "$g" dietpi
+done
+mkdir -p /var/lib/raspos
+chown dietpi: /var/lib/raspos
+systemctl daemon-reload 2> /dev/null || :
+systemctl enable raspos-gui.service 2> /dev/null || :
+# Nao reinicia a interface aqui: quem decide a hora e o raspos-atualizar
