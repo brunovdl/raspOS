@@ -167,6 +167,8 @@ def calibrar():
     area.connect("button-press-event", tocar)
     GLib.timeout_add_seconds(1, segundo)
     jan.show_all()
+    # Tira a abertura gráfica da frente para os alvos aparecerem
+    GLib.timeout_add(500, lambda: subprocess.Popen(["/usr/local/sbin/raspos-abertura", "pronto"]) and False)
     Gtk.main()
 
 

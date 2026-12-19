@@ -1,6 +1,7 @@
 [Unit]
 Description=Interface grafica raspOS
-After=systemd-user-sessions.service dietpi-firstboot.service dietpi-preboot.service
+# Sem systemd-user-sessions: ele espera a rede, e sem cabo isso atrasava a abertura em 40 s
+After=dietpi-firstboot.service dietpi-preboot.service
 Conflicts=getty@tty7.service
 # Insiste em abrir a interface, mesmo que as primeiras tentativas falhem
 StartLimitIntervalSec=0

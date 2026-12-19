@@ -1,0 +1,216 @@
+#!/usr/bin/python3
+"""Abertura gráfica do raspOS: desenha a logo direto na tela enquanto o sistema carrega.
+
+raspos-abertura inicio    fica na tela até a interface avisar que abriu (raspos-abertura.service)
+raspos-abertura fim       mostra "Encerrando…" ao desligar ou reiniciar (raspos-encerrando.service)
+raspos-abertura pronto    avisa que a interface já está na tela (chamado dentro da sessão gráfica)
+
+Para voltar ao texto: sudo systemctl disable raspos-abertura raspos-encerrando
+"""
+import fcntl
+import glob
+import gzip
+import json
+import os
+import signal
+import struct
+import subprocess
+import sys
+import time
+
+PASTA = "/usr/local/share/raspos/abertura"
+PRONTO = "/run/raspos/pronto"          # criado pela interface
+NA_TELA = "/run/raspos-abertura"       # existe enquanto a abertura desenha
+DURACAO = "/var/lib/raspos-abertura"   # segundos que o último boot levou
+PRIMEIRO = "/etc/systemd/system/multi-user.target.wants/dietpi-firstboot.service"
+LARG, ALT = 480, 320
+VT, VT_TEXTO = 9, 1                    # ímpar: o console vt9 fica na tela SPI (fbcon=map:10)
+KDSETMODE, KD_TEXT, KD_GRAPHICS = 0x4B3A, 0, 1
+VT_SETMODE, VT_GETSTATE, VT_RELDISP, VT_ACTIVATE = 0x5602, 0x5603, 0x5605, 0x5606
+
+
+def ler(arq, padrao=""):
+    try:
+        with open(arq) as f:
+            return f.read().strip()
+    except OSError:
+        return padrao
+
+
+def imagem(nome):
+    with gzip.open(f"{PASTA}/{nome}.gz") as f:
+        return f.read()
+
+
+def mesclar(base, aceso, gomos):
+    """Copia da imagem acesa só os gomos dados."""
+    q = bytearray(base)
+    for x, y, w, h in gomos:
+        for l in range(y, y + h):
+            a = (l * LARG + x) * 2
+            q[a:a + w * 2] = aceso[a:a + w * 2]
+    return bytes(q)
+
+
+def converter(q, larg, alt, passo, bits):
+    """Centraliza (ou corta) a imagem 480x320 RGB565 no formato da tela."""
+    if bits == 16 and (larg, alt, passo) == (LARG, ALT, LARG * 2):
+        return q
+    px = struct.unpack(f"<{LARG * ALT}H", q)
+    if bits == 32:
+        cor = {p: ((p >> 11) * 255 // 31) << 16 | ((p >> 5 & 63) * 255 // 63) << 8 | (p & 31) * 255 // 31
+               for p in set(px)}
+        px = [cor[p] for p in px]
+    fmt, b = ("H", 2) if bits == 16 else ("I", 4)
+    w, h = min(LARG, larg), min(ALT, alt)
+    ox, oy, dx, dy = (LARG - w) // 2, (ALT - h) // 2, (larg - w) // 2, (alt - h) // 2
+    fundo = struct.pack(f"<{larg}{fmt}", *[px[0]] * larg).ljust(passo, b"\0")
+    tela = bytearray(fundo * alt)
+    for l in range(h):
+        i = (l + oy) * LARG + ox
+        a = (l + dy) * passo + dx * b
+        tela[a:a + w * b] = struct.pack(f"<{w}{fmt}", *px[i:i + w])
+    return bytes(tela)
+
+
+class Tela:
+    def __init__(self, espera):
+        """Espera a tela SPI aparecer; sem ela, usa a tela do firmware (HDMI)."""
+        spi = "fbcon=map:10" in ler("/proc/cmdline")
+        limite = time.monotonic() + espera
+        while True:
+            fb = [os.path.dirname(n) for n in glob.glob("/sys/class/graphics/fb*/name") if "ili9486" in ler(n)]
+            acabou = time.monotonic() >= limite
+            if not fb and (not spi or acabou) and os.path.exists("/sys/class/graphics/fb0"):
+                fb = ["/sys/class/graphics/fb0"]
+            if fb and os.path.exists("/dev/" + os.path.basename(fb[0])):
+                break
+            if acabou:
+                sys.exit("Nenhuma tela encontrada")
+            time.sleep(0.1)
+        larg, alt = (int(v) for v in ler(fb[0] + "/virtual_size").split(","))
+        bits = int(ler(fb[0] + "/bits_per_pixel"))
+        if bits not in (16, 32):
+            sys.exit(f"Tela de {bits} bits não suportada")
+        self.formato = (larg, alt, int(ler(fb[0] + "/stride")), bits)
+        self.fd = os.open("/dev/" + os.path.basename(fb[0]), os.O_RDWR)
+
+    def mostrar(self, q):
+        """Só escreve se algo mudou na tela: economiza o barramento SPI, dividido com o toque."""
+        if os.pread(self.fd, len(q), 0) != q:
+            os.pwrite(self.fd, q, 0)
+
+
+class Console:
+    """Terminal virtual próprio em modo gráfico: as mensagens de texto continuam no tty1, escondidas.
+
+    Em modo gráfico o kernel recusa a troca de terminal, e o X ficaria esperando para sempre.
+    Por isso este processo é quem controla a troca (VT_PROCESS) e autoriza cada pedido.
+    """
+
+    def __init__(self):
+        self.fd = os.open(f"/dev/tty{VT}", os.O_RDWR | os.O_NOCTTY)
+        fcntl.ioctl(self.fd, KDSETMODE, KD_GRAPHICS)
+        fcntl.ioctl(self.fd, VT_ACTIVATE, VT)
+        signal.signal(signal.SIGUSR1, lambda *_a: fcntl.ioctl(self.fd, VT_RELDISP, 1))
+        signal.signal(signal.SIGUSR2, lambda *_a: fcntl.ioctl(self.fd, VT_RELDISP, 2))
+        self.modo(1, signal.SIGUSR1, signal.SIGUSR2)
+
+    def modo(self, quem, sair=0, entrar=0):
+        fcntl.ioctl(self.fd, VT_SETMODE, struct.pack("bbhhh", quem, 0, sair, entrar, 0))
+
+    def ativo(self):
+        return struct.unpack("HHH", fcntl.ioctl(self.fd, VT_GETSTATE, b"\0" * 6))[0]
+
+    def soltar(self):
+        """Se a interface não chegou a abrir, mostra o texto do boot."""
+        self.modo(0)
+        fcntl.ioctl(self.fd, KDSETMODE, KD_TEXT)
+        if self.ativo() == VT:
+            fcntl.ioctl(self.fd, VT_ACTIVATE, VT_TEXTO)
+
+
+def inicio():
+    primeiro = os.path.lexists(PRIMEIRO)
+    t = ler(DURACAO)
+    previsto = min(300, max(10, int(t))) if t.isdigit() else 240 if primeiro else 45
+    limite = 600 if primeiro else 180
+    console = Console()
+
+    def parar(*_a):
+        raise SystemExit
+
+    signal.signal(signal.SIGTERM, parar)
+    try:
+        open(NA_TELA, "w").close()
+        tela = Tela(20)
+        with open(f"{PASTA}/gomos.json") as f:
+            gomos = json.load(f)
+        base, aceso = imagem("primeiro" if primeiro else "inicio"), imagem("aceso")
+        n, q = -1, b""
+        while time.monotonic() < limite and not os.path.exists(PRONTO):
+            # O último gomo só acende quando a interface abre de verdade
+            novo = min(len(gomos) - 1, int(time.monotonic() / previsto * len(gomos)))
+            if novo != n:
+                n = novo
+                q = converter(mesclar(base, aceso, gomos[:n]), *tela.formato)
+            tela.mostrar(q)
+            time.sleep(0.2)
+        if os.path.exists(PRONTO):
+            tela.mostrar(converter(mesclar(base, aceso, gomos), *tela.formato))
+            if not primeiro:
+                with open(DURACAO, "w") as f:
+                    f.write(str(int(time.monotonic())))
+            time.sleep(0.3)
+    finally:
+        console.soltar()
+        if os.path.exists(NA_TELA):
+            os.unlink(NA_TELA)
+
+
+def fim():
+    tela = Tela(0)
+    _console = Console()  # continua em modo gráfico até o aparelho desligar
+    q = converter(imagem("fim"), *tela.formato)
+    while True:  # até o systemd encerrar todos os processos; a interface fecha por trás
+        tela.mostrar(q)
+        time.sleep(0.2)
+
+
+def pronto():
+    try:
+        open(PRONTO, "w").close()
+    except OSError as e:
+        sys.exit(f"Sem sessão do raspOS: {e}")
+    for _ in range(30):
+        if not os.path.exists(NA_TELA):
+            break
+        time.sleep(0.1)
+    # A abertura desenhou por cima do X: pede a todas as janelas que se redesenhem
+    subprocess.run(["xrefresh"])
+
+
+def autoteste():
+    base, aceso = b"\x00\x00" * (LARG * ALT), b"\xff\xff" * (LARG * ALT)
+    q = mesclar(base, aceso, [(240, 160, 1, 1)])
+    assert converter(q, 480, 320, 960, 16) == q
+    g = converter(q, 1920, 1080, 7680, 32)
+    assert len(g) == 7680 * 1080 and g.count(b"\xff") == 3 and g.index(b"\xff") == 540 * 7680 + 960 * 4
+    p = converter(q, 320, 480, 640, 16)
+    assert len(p) == 640 * 480 and p.index(b"\xff") == 240 * 640 + 160 * 2
+    with open(f"{PASTA}/gomos.json") as f:
+        assert len(json.load(f)) == 12
+    for n in ("aceso", "inicio", "primeiro", "fim"):
+        assert len(imagem(n)) == LARG * ALT * 2
+    print("ok")
+
+
+if __name__ == "__main__":
+    op = sys.argv[1] if len(sys.argv) > 1 else ""
+    if op == "--autoteste":
+        PASTA = sys.argv[2] if len(sys.argv) > 2 else PASTA
+        autoteste()
+    elif op in ("inicio", "fim", "pronto"):
+        {"inicio": inicio, "fim": fim, "pronto": pronto}[op]()
+    else:
+        sys.exit(__doc__.strip())

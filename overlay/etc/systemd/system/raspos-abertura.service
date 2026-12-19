@@ -1,0 +1,12 @@
+[Unit]
+Description=Abertura grafica do raspOS
+DefaultDependencies=no
+Before=shutdown.target
+# Se o boot cair no modo de emergencia, sai da frente e deixa o texto aparecer
+Conflicts=shutdown.target emergency.service rescue.service
+
+[Service]
+ExecStart=/usr/local/sbin/raspos-abertura inicio
+
+[Install]
+WantedBy=sysinit.target

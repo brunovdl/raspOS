@@ -1,3 +1,5 @@
+<img src="marca/icone.svg" alt="Logo do raspOS" width="96">
+
 # raspOS
 
 DietPi (Debian 13) com interface de toque em português para telas de 3,5" (480x320) no Raspberry Pi 3B+.
@@ -18,6 +20,8 @@ sudo reboot
 ```
 
 ## Lançar uma versão
+A logo e as imagens da abertura saem de `marca/gerar.py` e `marca/abertura.py`.
+
 1. Mude os arquivos em `overlay/` (a pasta espelha o sistema do Pi).
 2. Programas novos necessários vão em `build/dependencias.txt`.
 3. Aumente o número em `VERSAO` e descreva as mudanças em `NOVIDADES.md`.

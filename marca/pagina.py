@@ -1,0 +1,22 @@
+"""Monta a página de apresentação da marca (marca/pagina/index.html) com os SVG gerados por gerar.py."""
+import os, re
+from gerar import *
+P = os.path.join(AQUI, "pagina")
+m = lambda n: open(os.path.join(AQUI, n), encoding="utf8").read().strip()
+ordem = [(l, c) for l in range(3, -1, -1) for c in range(LINHAS[l])]
+def anim():
+    rects = re.findall(r"<rect[^>]*/>", blocos())
+    i = 0; out = ""
+    for l, n in enumerate(LINHAS):
+        for c in range(n):
+            apagado = re.sub(r'fill="[^"]*"', 'fill="#2a2327"', rects[i])
+            out += apagado + rects[i].replace("<rect", f'<rect class="b" style="--i:{ordem.index((l, c))}"')
+            i += 1
+    return (f'<g transform="translate(176 52) scale(1.28)"><g class="fo">{folhas()}</g>{out}</g>'
+            f'<g class="no" transform="translate(158 262) scale(.5)">{nome("#f4f1f2", "#f25a82")}</g>')
+html = open(os.path.join(AQUI, "pagina.modelo.html"), encoding="utf8").read()
+for k, v in {"ANIM": anim(), "ESCURO": m("logo-fundo-escuro.svg"), "CLARO": m("logo-fundo-claro.svg"), "SIMB": m("simbolo.svg"),
+             "MONOC": m("simbolo-claro.svg"), "MONOE": m("simbolo-escuro.svg"), "ICONE": m("icone.svg")}.items():
+    html = html.replace("{{" + k + "}}", v)
+assert "{{" not in html
+open(os.path.join(P, "index.html"), "w", encoding="utf8", newline="\n").write(html)

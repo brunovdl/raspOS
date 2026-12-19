@@ -9,7 +9,8 @@ T=$(mktemp -d)
 chmod 755 "$T"
 cp -r overlay/. "$T/"
 mkdir -p "$T/DEBIAN" "$T/usr/local/share/raspos"
-find "$T" -type f -exec sed -i 's/\r$//' {} +
+# So nos arquivos de texto: as imagens da abertura sao binarias
+grep -rlIZ '' "$T" | xargs -0 sed -i 's/\r$//'
 echo "$V" > "$T/usr/local/share/raspos/versao"
 DEPS=$(tr -d '\r' < build/dependencias.txt | paste -sd, | sed 's/,/, /g')
 cat > "$T/DEBIAN/control" <<_EOF_

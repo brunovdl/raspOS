@@ -17,10 +17,11 @@ jobs:
       - name: Conferir scripts
         run: |
           export PYTHONDONTWRITEBYTECODE=1
-          for f in overlay/usr/local/bin/raspos-interface overlay/usr/local/bin/raspos-calibrar overlay/usr/local/sbin/raspos-atualizar; do
+          for f in overlay/usr/local/bin/raspos-interface overlay/usr/local/bin/raspos-calibrar overlay/usr/local/sbin/raspos-atualizar overlay/usr/local/sbin/raspos-abertura; do
             python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' "$f"
           done
           python3 overlay/usr/local/bin/raspos-calibrar --autoteste
+          python3 overlay/usr/local/sbin/raspos-abertura --autoteste overlay/usr/local/share/raspos/abertura
           bash -n overlay/usr/local/sbin/raspos-ctl
           bash build/pacote.sh .
       - name: Publicar se a versao for nova

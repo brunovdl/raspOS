@@ -1,0 +1,11 @@
+[Unit]
+Description=Aviso de encerramento do raspOS
+DefaultDependencies=no
+# Aparece assim que o desligamento comeca, sem esperar os outros servicos fecharem
+Before=umount.target final.target
+
+[Service]
+ExecStart=/usr/local/sbin/raspos-abertura fim
+
+[Install]
+WantedBy=poweroff.target reboot.target halt.target
