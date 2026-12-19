@@ -7,6 +7,12 @@ for g in video audio input render tty netdev plugdev; do
 done
 mkdir -p /var/lib/raspos
 chown dietpi: /var/lib/raspos
+# 1.1.1: o DietPi acertava a hora so no boot; com o Wi-Fi conectado depois, ela ficava errada
+# e os sites seguros recusavam a conexao. Modo 4 = sincronizacao continua.
+if [ -z "$2" ] || dpkg --compare-versions "$2" lt 1.1.1; then
+	[ ! -f /boot/dietpi.txt ] || sed -i 's/^CONFIG_NTP_MODE=[123]$/CONFIG_NTP_MODE=4/' /boot/dietpi.txt
+	systemctl restart systemd-timesyncd 2> /dev/null || :
+fi
 systemctl daemon-reload 2> /dev/null || :
 systemctl enable raspos-gui.service 2> /dev/null || :
 # Nao reinicia a interface aqui: quem decide a hora e o raspos-atualizar

@@ -35,7 +35,9 @@ def buscar(versao=None):
         d = json.loads(baixar(f"{API}/tags/v{versao}" if versao else f"{API}/latest"))
     except urllib.error.HTTPError as e:
         sys.exit("Versão não encontrada no GitHub" if e.code == 404 else f"O GitHub respondeu com erro {e.code}")
-    except OSError:
+    except OSError as e:
+        if "CERTIFICATE_VERIFY_FAILED" in str(e):
+            sys.exit("A data do aparelho está errada. Espere um minuto conectado à internet e tente de novo.")
         sys.exit("Sem acesso à internet ou ao GitHub")
     v = d["tag_name"].lstrip("v")
     if not re.fullmatch(r"\d+\.\d+\.\d+", v):

@@ -11,8 +11,9 @@ Para voltar a uma versão: `sudo raspos-atualizar instalar 1.1.0`.
 Quem gravou a imagem 1.0.0 precisa instalar o primeiro pacote uma única vez, no Terminal do Pi:
 
 ```
-curl -LO https://github.com/brunovdl/raspOS/releases/download/v1.1.0/raspos_1.1.0_all.deb
-sudo apt install ./raspos_1.1.0_all.deb
+sudo systemctl restart systemd-timesyncd
+curl -LO https://github.com/brunovdl/raspOS/releases/download/v1.1.1/raspos_1.1.1_all.deb
+sudo apt install ./raspos_1.1.1_all.deb
 sudo reboot
 ```
 

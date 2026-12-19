@@ -86,6 +86,7 @@ for T in "$R/boot/dietpi.txt" "$R/boot/firmware/dietpi.txt"; do
 	ajustar AUTO_SETUP_NET_HOSTNAME raspOS
 	ajustar AUTO_SETUP_BOOT_WAIT_FOR_NETWORK 0
 	ajustar AUTO_SETUP_SWAPFILE_LOCATION zram
+	ajustar CONFIG_NTP_MODE 4
 	ajustar CONFIG_SERIAL_CONSOLE_ENABLE 0
 	ajustar SURVEY_OPTED_IN 0
 done
