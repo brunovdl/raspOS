@@ -7,6 +7,9 @@ on:
 permissions:
   contents: write
 concurrency: publicar-${{ github.ref_name }}
+defaults:
+  run:
+    shell: bash # liga o pipefail: sem isso o "| tee" esconde a falha da montagem
 jobs:
   publicar:
     runs-on: ubuntu-24.04-arm
