@@ -18,4 +18,5 @@ docker run --rm --privileged -v /dev:/dev -v "$TRABALHO:/build" -v "$PWD:/w" deb
 	DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends device-tree-compiler e2fsprogs dosfstools fdisk \
 		xz-utils ca-certificates mount qemu-system-arm socat sshpass openssh-client > /dev/null
 	bash /w/build/build.sh
-	timeout 70m bash /w/build/testar-imagem.sh'
+	timeout 70m bash /w/build/testar-imagem.sh
+	chmod a+r /build/teste.png'

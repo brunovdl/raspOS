@@ -41,6 +41,7 @@ jobs:
         run: |
           bash build/pacote.sh .
           bash build/imagem.sh 2>&1 | tee montagem.log
+          echo "::notice title=Teste no emulador::$(sed -n '/^== Pronto/,$p' montagem.log | tail -c 2500 | tr -d '\r' | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')$(du -h raspOS.img.xz | cut -f1)"
       - name: Mostrar o erro no resumo
         if: failure()
         run: |
