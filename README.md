@@ -4,7 +4,9 @@
 
 DietPi (Debian 13) com interface de toque em português para telas de 3,5" (480x320) no Raspberry Pi 3B+.
 
-![Tela inicial](docs/tela-inicial.png)
+![Tela inicial](docs/telas/01-inicio.png)
+
+Veja todas as telas em **[brunovdl.github.io/raspOS](https://brunovdl.github.io/raspOS/)**.
 
 ## Atualizar um aparelho
 **Ajustes > Atualizar o raspOS**, ou por SSH: `sudo raspos-atualizar instalar`.
@@ -21,6 +23,7 @@ sudo reboot
 
 ## Lançar uma versão
 A logo e as imagens da abertura saem de `marca/gerar.py` e `marca/abertura.py`.
+A página do projeto sai de `marca/pagina.modelo.html` com `python marca/pagina.py`; as capturas ficam em `docs/telas`.
 
 1. Mude os arquivos em `overlay/` (a pasta espelha o sistema do Pi).
 2. Programas novos necessários vão em `build/dependencias.txt`.

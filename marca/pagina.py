@@ -1,7 +1,7 @@
-"""Monta a página de apresentação da marca (marca/pagina/index.html) com os SVG gerados por gerar.py."""
+"""Monta a página de apresentação da marca (index.html, publicada no GitHub Pages) com os SVG gerados por gerar.py."""
 import os, re
 from gerar import *
-P = os.path.join(AQUI, "pagina")
+P = os.path.join(AQUI, "..")
 m = lambda n: open(os.path.join(AQUI, n), encoding="utf8").read().strip()
 ordem = [(l, c) for l in range(3, -1, -1) for c in range(LINHAS[l])]
 def anim():

@@ -1,7 +1,11 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
-<title>Marca e telas do raspOS</title>
-<meta name="claude:search" content="Apresentação da identidade visual do raspOS, um sistema de toque para telas de 3,5 polegadas. Mostra a logo de framboesa feita de ícones, suas variações, uma abertura gráfica animada e uma galeria com as capturas de todas as telas. Fundo vinho e framboesa, com telas escuras. Também: guia de marca, brand board, galeria de telas.">
+<title>raspOS: sistema de toque para Raspberry Pi</title>
+<meta name="description" content="raspOS: sistema com interface de toque em português para Raspberry Pi 3B+ com tela de 3,5 polegadas, baseado em DietPi.">
+<meta property="og:title" content="raspOS">
+<meta property="og:description" content="Interface de toque em português para Raspberry Pi 3B+ com tela de 3,5 polegadas.">
+<meta property="og:image" content="https://brunovdl.github.io/raspOS/docs/telas/01-inicio.png">
+<link rel="icon" href="marca/icone.svg" type="image/svg+xml">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cantarell:wght@400;700&display=swap">
 <style>
@@ -18,6 +22,8 @@ p{max-width:66ch}h2+p{margin-top:12px;color:var(--soft)}
 header{background:#4b0f27;color:#fff;overflow:hidden}
 .hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,5vw,72px);align-items:center}
 .hero p{margin:16px 0 24px;color:#f7d5df}
+.bt{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;margin:0 8px 8px 0;border-radius:10px;background:#e23a68;color:#fff;font-weight:700;text-decoration:none}.bt:focus-visible{outline:3px solid #fff;outline-offset:3px}
+footer{background:#4b0f27;color:#f7d5df;padding:32px max(5vw,16px)}footer p{max-width:1240px;margin-inline:auto}footer a{color:#fff}
 button{font:inherit;font-weight:700;min-height:44px;padding:0 20px;border:0;border-radius:10px;background:#fff1f4;color:#4b0f27;cursor:pointer}
 button:hover{background:#fff}button:focus-visible{outline:3px solid #f25a82;outline-offset:3px}
 .pi{background:#0b0d0f;padding:clamp(10px,2vw,22px);border-radius:18px;box-shadow:0 18px 0 #340a1b}
@@ -46,11 +52,12 @@ ul{padding-left:1.2em;margin:28px auto 0}li{max-width:70ch;margin-top:8px}
 @media(max-width:760px){.hero,.duo{grid-template-columns:minmax(0,1fr)}.var{grid-template-columns:repeat(2,minmax(0,1fr))}.logos{grid-template-columns:minmax(0,1fr)}.cores{grid-template-columns:repeat(2,minmax(0,1fr))}.cores div{padding-top:32px}}
 @media(prefers-reduced-motion:reduce){.tela *{animation:none!important}}
 </style></head><body>
-<header><div class="hero"><div><h1>A nova cara do raspOS</h1>
-<p>Logo, abertura gráfica e todas as telas do sistema, para você aprovar antes de irem para o aparelho. Ao lado, a abertura proposta, em tempo acelerado.</p>
+<header><div class="hero"><div><h1>O Raspberry Pi na ponta do dedo</h1>
+<p>O raspOS é um sistema em português para o Raspberry Pi 3B+ com tela de toque de 3,5 polegadas. É baseado em DietPi e recebe novidades sem regravar o cartão.</p>
+<a class="bt" href="https://github.com/brunovdl/raspOS">Ver no GitHub</a>
 <button id="repetir">Ver a abertura de novo</button></div>
 <div class="pi"><div class="tela" id="boot" role="img" aria-label="Abertura: a framboesa se completa ícone por ícone e a tela inicial aparece">
-<svg viewBox="0 0 480 320">{{ANIM}}</svg><img src="telas/01-inicio.png" alt=""></div></div></div></header>
+<svg viewBox="0 0 480 320">{{ANIM}}</svg><img src="docs/telas/01-inicio.png" alt=""></div></div></div></header>
 
 <section><div><h2>Uma framboesa feita de ícones</h2>
 <p>Cada gomo é um app, no mesmo formato arredondado dos botões da tela inicial. O gomo claro é o que está sendo tocado. O nome usa a Cantarell, a letra que o sistema já usa.</p></div>
@@ -62,18 +69,18 @@ ul{padding-left:1.2em;margin:28px auto 0}li{max-width:70ch;margin-top:8px}
 <figure><div class="tam"><span style="width:64px">{{SIMB}}</span><span style="width:36px">{{SIMB}}</span><span style="width:24px">{{SIMB}}</span></div><figcaption><b>Tamanhos reduzidos</b>64, 36 e 24 pixels</figcaption></figure></div>
 <div class="cores"><div style="background:#e23a68;color:#fff"><b>Framboesa</b><br>#e23a68</div><div style="background:#14181c;color:#fff"><b>Fundo da tela</b><br>#14181c</div><div style="background:#a81f49;color:#fff"><b>Sombra</b><br>#a81f49</div><div style="background:#4fb477;color:#14181c"><b>Folha</b><br>#4fb477</div><div style="background:#fff1f4;color:#14181c"><b>Toque</b><br>#fff1f4</div></div></section>
 
-<section class="pale"><div><h2>O texto do boot dá lugar à logo</h2><p>Os gomos acendem conforme o sistema carrega e servem de barra de progresso.</p></div>
-<div class="duo"><figure><div class="tela"><img src="telas/00-boot.png" alt="Boot atual, com mensagens técnicas em texto" style="animation:none"></div><figcaption><b>Hoje</b>Mensagens técnicas em texto</figcaption></figure>
-<figure><div class="tela parado"><svg viewBox="0 0 480 320">{{ANIM}}</svg></div><figcaption><b>Proposta</b>Logo com progresso</figcaption></figure></div>
-<ul><li>A tela ainda fica branca nos primeiros segundos: ela só aceita imagem depois que o driver carrega.</li><li>Se algo falhar no boot, o texto volta a aparecer, para o problema poder ser visto.</li></ul></section>
+<section class="pale"><div><h2>Da tomada à tela inicial em cerca de 20 segundos</h2><p>Os gomos acendem enquanto o sistema carrega. Se algo falhar, o texto técnico volta a aparecer para mostrar o problema.</p></div>
+<div class="duo"><figure><div class="tela"><img src="docs/telas/23-ligando.png" alt="Framboesa com parte dos gomos acesos" style="animation:none"></div><figcaption><b>Ligando</b>O progresso se baseia no tempo da última vez</figcaption></figure>
+<figure><div class="tela"><img src="docs/telas/24-encerrando.png" alt="Framboesa apagada com o texto Encerrando" style="animation:none"></div><figcaption><b>Desligando</b>O aviso fica na tela até o sistema parar</figcaption></figure></div></section>
 
-<section class="gal"><div><h2>Todas as telas</h2><p>Capturas da versão 1.1.1 em 480x320, feitas numa tela virtual no PC. Redes, memória, volume e a versão 1.2.0 são exemplos.</p></div><div id="telas"></div></section>
+<section class="gal"><div><h2>Todas as telas</h2><p>Versão 1.2.0, capturada em um Raspberry Pi 3B+ real, em 480x320. Os nomes de rede e os IPs são exemplos.</p></div><div id="telas"></div></section>
 <script>{
-const G=[["Início e janelas",[["01-inicio","Tela inicial"],["02-inicio2","Tela inicial, rolada"],["16-abertos","Apps abertos","Mostra nomes técnicos, como galculator"],["19-teclado","Teclado virtual"]]],
+const G=[["Início e janelas",[["01-inicio","Tela inicial"],["02-inicio2","Tela inicial, rolada"],["16-abertos","Apps abertos"],["19-teclado","Teclado virtual"]]],
 ["Conexão, som e energia",[["03-wifi","Wi-Fi"],["04-wifi-senha","Senha do Wi-Fi"],["05-som","Som"],["06-energia","Desligar"]]],
-["Ajustes",[["07-ajustes","Ajustes"],["07b","Ajustes, rolado"],["08-atualizar","Atualizar o raspOS"],["21-calibrar","Calibrar toque"],["09-tipo","Tipo de tela"],["10-senha","Trocar senha"],["11-sobre","Sobre","Rede e IP aparecem em formato técnico"]]],
-["Programas",[["22-internet","Internet","Página ainda carregando no teste; o aviso de --no-sandbox só existe no PC"],["13-arquivos","Arquivos"],["12-terminal","Terminal"],["14-texto","Texto"],["18-fotos","Fotos"],["15-calc","Calculadora","As últimas teclas ficam cortadas nesta altura"],["17-tarefas","Tarefas"],["20-programas","Programas (DietPi)","O aviso mostrado é só do teste no PC. Está em inglês e foi pensada para teclado, não para toque"]]]];
-document.getElementById("telas").innerHTML=G.map(([g,l])=>`<h3>${g}</h3><div class="grade">${l.map(([a,n,o])=>`<figure><img src="telas/${a}.png" alt="Tela ${n}" width="480" height="320"><figcaption><b>${n}</b>${o?`<span class="obs">${o}</span>`:""}</figcaption></figure>`).join("")}</div>`).join("");
+["Ajustes",[["07-ajustes","Ajustes"],["07b","Ajustes, rolado"],["08-atualizar","Atualizar o raspOS"],["21-calibrar","Calibrar toque"],["09-tipo","Tipo de tela"],["10-senha","Trocar senha"],["11-sobre","Sobre"]]],
+["Programas",[["22-internet","Internet"],["13-arquivos","Arquivos"],["12-terminal","Terminal"],["14-texto","Texto"],["18-fotos","Fotos"],["15-calc","Calculadora"],["17-tarefas","Tarefas"],["20-programas","Programas (DietPi)","Catálogo do DietPi, em inglês"]]]];
+document.getElementById("telas").innerHTML=G.map(([g,l])=>`<h3>${g}</h3><div class="grade">${l.map(([a,n,o])=>`<figure><img src="docs/telas/${a}.png" loading="lazy" alt="Tela ${n}" width="480" height="320"><figcaption><b>${n}</b>${o?`<span class="obs">${o}</span>`:""}</figcaption></figure>`).join("")}</div>`).join("");
 const b=document.getElementById("boot");
 document.getElementById("repetir").addEventListener("click",()=>{const n=b.innerHTML;b.innerHTML="";void b.offsetWidth;b.innerHTML=n});
-}</script></body></html>
+}</script>
+<footer><p>O raspOS é um projeto independente, baseado em <a href="https://dietpi.com">DietPi</a>, sem vínculo com o DietPi nem com a Raspberry Pi. <a href="https://github.com/brunovdl/raspOS/releases">Versões e novidades</a></p></footer></body></html>

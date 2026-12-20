@@ -6,3 +6,4 @@
 build/build.log
 build/telas/
 marca/pagina/
+__pycache__/
