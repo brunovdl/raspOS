@@ -30,6 +30,10 @@ window.barra { background: #0c0f11; color: #edeff1; }
 .barra .uso-alto { color: #ff8a7a; }
 .app { border: none; background: none; box-shadow: none; padding: 4px 0; color: #edeff1; border-radius: 12px; }
 .app:active, .abrindo { background: #2b343b; }
+.escolhido { background: #2f6fce; }
+.edicao { background: #0c0f11; padding: 4px 6px; }
+.edicao .acao { padding: 6px 2px; }
+.acao:disabled { color: #6b7780; }
 .bloco { border-radius: 14px; color: #ffffff; }
 .bloquinho { border-radius: 8px; color: #ffffff; }
 .claro { background: #edeff1; border-radius: 10px; }
@@ -66,6 +70,7 @@ APPS = [
 ]
 ICONES = {nome: (icone, cor) for nome, icone, cor, _ in APPS}
 ICONES["Atualizar o raspOS"] = ICONES["Ajustes"]
+INICIO = "/var/lib/raspos/inicio.json"  # ordem e ícones retirados da tela inicial
 SEM_USO = "/var/lib/raspos/barra-sem-uso"  # existe quando o uso do sistema não deve aparecer na barra
 # Já estão na lista acima ou não fazem sentido no menu
 OCULTOS = {"chromium.desktop", "pcmanfm.desktop", "lxterminal.desktop", "org.xfce.mousepad.desktop",
@@ -403,6 +408,7 @@ class Ajustes(Pagina):
         self.por(botao("Atualizar o raspOS", lambda: APP.pagina("atualizar")),
                  botao("Calibrar toque", lambda: abrir(["raspos-calibrar"])),
                  botao("Girar a tela 180°", self.girar),
+                 botao("Personalizar a tela inicial", lambda: (self.destroy(), APP.editar(True))),
                  botao("Uso do sistema na barra: " + ("não" if os.path.exists(SEM_USO) else "sim"), self.uso),
                  botao("Trocar senha do sistema", self.senha),
                  botao("Sistema DietPi (avançado)",
@@ -573,6 +579,7 @@ class Atualizar(Pagina):
 LOJA = "/usr/local/share/raspos/loja"
 CATALOGO = "/boot/dietpi/dietpi-software"
 ESTADO_LOJA = "/run/raspos-loja"
+REGISTRO_LOJA = "/var/lib/raspos/loja"  # escrito pelo raspos-loja: um arquivo por app instalado
 # Categorias do DietPi (o número é a posição na lista dele): (nome, ícone, cor)
 CATEGORIAS = {
     25: ("Aplicativos", "view-app-grid-symbolic", "azul"),
@@ -682,6 +689,34 @@ def fase(linhas):
     return "Preparando…"
 
 
+def icone_loja(arquivo, lado):
+    """Logo do app sobre fundo claro (há logos pretos), ou None."""
+    try:
+        p = GdkPixbuf.Pixbuf.new_from_file_at_size(f"{LOJA}/icones/{arquivo}", lado - 8, lado - 8)
+    except GLib.Error as e:
+        print("ícone:", arquivo, e, flush=True)
+        return None
+    c = com_classe(Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER), "claro")
+    c.set_size_request(lado, lado)
+    c.pack_start(Gtk.Image.new_from_pixbuf(p), True, True, 0)
+    return c
+
+
+def instalados_loja():
+    """Apps instalados pela RaspOStore: [(id, nome, [.desktop que o app trouxe])]."""
+    try:
+        with open("/boot/dietpi/.installed") as f:
+            ativos = set(re.findall(r"\[([a-z0-9]+)\]=2", f.read()))
+        achados = []
+        for i in sorted(ativos.intersection(os.listdir(REGISTRO_LOJA))):
+            with open(f"{REGISTRO_LOJA}/{i}", encoding="utf-8") as f:
+                nome, *atalhos = f.read().splitlines() or [i]
+            achados.append((i, nome, atalhos))
+        return achados
+    except OSError:
+        return []
+
+
 def sem_acento(t):
     return "".join(c for c in unicodedata.normalize("NFD", t.lower()) if not unicodedata.combining(c))
 
@@ -692,6 +727,7 @@ class Loja(Pagina):
     def __init__(self):
         super().__init__("RaspOStore")
         self.viva, self.apps, self.vista = True, [], 0
+        self.pedido = None  # app a mostrar assim que o catálogo carregar
         self.connect("destroy", lambda _w: (setattr(self, "viva", False), teclado("Hide")))
         self.por(rotulo("Abrindo a loja…", "fraco"))
         self.carregar(self.entrada)
@@ -725,22 +761,20 @@ class Loja(Pagina):
     def entrada(self, estado):
         if estado and estado[2] == "andamento" and self.app(estado[1]):
             self.andamento(self.app(estado[1]), estado[0])
+        elif self.app(self.pedido):
+            self.detalhe(self.app(self.pedido), self.inicio)
         else:
             self.inicio()
 
+    def ir(self, i):
+        self.pedido = i
+        if self.apps:
+            self.carregar(self.entrada)
+
     # Desenho
     def icone(self, a, lado):
-        if a["icone"]:
-            try:
-                p = GdkPixbuf.Pixbuf.new_from_file_at_size(f"{LOJA}/icones/{a['icone']}", lado - 8, lado - 8)
-                c = com_classe(Gtk.Box(valign=Gtk.Align.CENTER), "claro")  # fundo claro: há logos pretos
-                c.set_size_request(lado, lado)
-                c.pack_start(Gtk.Image.new_from_pixbuf(p), True, True, 0)
-                return c
-            except GLib.Error as e:
-                print("ícone:", a["id"], e, flush=True)
         _, icone, cor = CATEGORIAS[a["cat"]]
-        return desenho(icone, cor, lado)
+        return a["icone"] and icone_loja(a["icone"], lado) or desenho(icone, cor, lado)
 
     def cabecalho(self, titulo, voltar):
         linha = Gtk.Box(spacing=10)
@@ -851,7 +885,7 @@ class Loja(Pagina):
             if a["interativo"]:
                 self.por(rotulo("Este app faz perguntas durante a instalação, que abre no Terminal.", "aviso"),
                          botao("Instalar no Terminal", lambda: abrir(
-                             [TERMINAL, "-e", f"sudo {CATALOGO} install {a['id']}"]), "acao", "principal"))
+                             [TERMINAL, "-e", f"sudo /usr/local/sbin/raspos-loja terminal {a['id']}"]), "acao", "principal"))
             else:
                 self.por(botao("Instalar", lambda: self.comecar("instalar", a, voltar), "acao", "principal"))
             if a["aviso"]:
@@ -940,12 +974,39 @@ class Loja(Pagina):
 
     def terminou(self, a, acao, ok, voltar):
         feito = "instalado" if acao == "instalar" else "removido"
-        self.detalhe(a, voltar, (ok, f"App {feito}" if ok else
+        self.detalhe(a, voltar, (ok, ("App instalado. O ícone está na tela inicial." if acao == "instalar"
+                                      else "App removido") if ok else
                                  f"O app não foi {feito}. Confira a internet e tente de novo.\n"
                                  + "\n".join(log_loja()[-4:])))
 
 
-PAGINAS = {"loja": Loja, "atualizar": Atualizar, "wifi": Wifi, "som": Som, "ajustes": Ajustes, "energia": Energia}
+class Icones(Pagina):
+    """Ícones retirados da tela inicial, prontos para voltar."""
+
+    def __init__(self):
+        super().__init__("Adicionar ícones")
+        self.listar()
+
+    def listar(self):
+        self.limpar()
+        fora = [i for i in APP.itens() if i[0] in APP.ocultos]
+        if not fora:
+            self.por(rotulo("Todos os ícones já estão na tela inicial.", "fraco"))
+        for chave, nome, imagem, _ in fora:
+            self.por(Loja.linha(imagem(36), nome, "", "Adicionar", lambda c=chave: self.voltar(c)))
+        self.por(botao("Restaurar a tela original", self.restaurar), botao("Pronto", self.destroy))
+
+    def voltar(self, chave):
+        APP.mostrar_icone(chave)
+        self.listar()
+
+    def restaurar(self):
+        APP.ordem, APP.ocultos = [], set()
+        APP.guardar()
+        self.listar()
+
+
+PAGINAS = {"icones": Icones, "loja": Loja, "atualizar": Atualizar, "wifi": Wifi, "som": Som, "ajustes": Ajustes, "energia": Energia}
 
 
 class App:
@@ -957,6 +1018,13 @@ class App:
         Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme", True)
         self.abertas = {}
         self.abrindo = None  # desfaz o aviso "Abrindo…" do atalho tocado
+        self.editando, self.escolhido, self.movendo = False, None, False
+        try:
+            with open(INICIO, encoding="utf-8") as f:
+                c = json.load(f)
+            self.ordem, self.ocultos = list(c["ordem"]), set(c["ocultos"])
+        except (OSError, ValueError, KeyError, TypeError):
+            self.ordem, self.ocultos = [], set()
         self.tela = Wnck.Screen.get_default()
         self.criar_inicio()
         self.barra = Barra(self)
@@ -966,6 +1034,8 @@ class App:
         self.tela.connect("window-opened", lambda _t, w: w.connect(
             "name-changed", lambda _w: self.atualizar_janelas()))
         Gio.AppInfoMonitor.get().connect("changed", lambda _m: self.preencher())
+        self.vigia = Gio.File.new_for_path(REGISTRO_LOJA).monitor_directory(Gio.FileMonitorFlags.NONE, None)
+        self.vigia.connect("changed", self.loja_mudou)
         self.atualizar_janelas()
 
     # Tela inicial
@@ -974,32 +1044,147 @@ class App:
         j.set_type_hint(Gdk.WindowTypeHint.DESKTOP)
         s = Gdk.Screen.get_default()
         j.set_default_size(s.get_width(), s.get_height())
-        rolagem = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, margin_top=BARRA)
+        rolagem = self.rolagem = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
         self.grade = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, margin=6,
                                  min_children_per_line=max(2, s.get_width() // 118),
                                  max_children_per_line=max(2, s.get_width() // 118),
                                  row_spacing=10, valign=Gtk.Align.START)
         rolagem.add(self.grade)
-        j.add(rolagem)
+        self.edicao = com_classe(Gtk.Box(spacing=6, homogeneous=True, no_show_all=True), "edicao")
+        self.mover = botao("Mover", self.comecar_mover)
+        self.retirar = botao("Retirar", self.retirar_icone)
+        for b in (self.mover, self.retirar, botao("Adicionar", lambda: self.pagina("icones")),
+                  botao("Pronto", lambda: self.editar(False), "acao", "principal")):
+            b.show()
+            self.edicao.pack_start(b, True, True, 0)
+        tudo = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, margin_top=BARRA)
+        tudo.pack_start(self.edicao, False, False, 0)
+        tudo.pack_start(rolagem, True, True, 0)
+        j.add(tudo)
+        # Segurar o dedo em um ícone abre a personalização
+        self.segurar = Gtk.GestureLongPress(widget=self.grade, propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        self.segurar.connect("pressed", self.segurou)
         self.preencher()
         j.show_all()
+
+    def itens(self):
+        """Todos os ícones possíveis, na ordem do usuário: (chave, nome, desenho(lado), ação)."""
+        achados = []
+        for nome, icone, cor, alvo in APPS:
+            acao = (lambda a=alvo: self.pagina(a)) if isinstance(alvo, str) else (lambda a=alvo: abrir(a))
+            achados.append((f"raspos:{nome}", nome, lambda lado, i=icone, c=cor: desenho(i, c, lado), acao))
+
+        def imagem(a, lado):
+            img = Gtk.Image(gicon=a.get_icon() or Gio.ThemedIcon.new("application-x-executable"))
+            img.set_pixel_size(lado - 4)
+            img.set_size_request(lado, lado)
+            return img
+        extras = {a.get_id(): a for a in Gio.AppInfo.get_all() if a.should_show() and a.get_id() not in OCULTOS}
+        outros = [(i, a.get_display_name(), lambda lado, a=a: imagem(a, lado), lambda a=a: a.launch([], None))
+                  for i, a in extras.items()]
+        loja = instalados_loja()
+        if loja:
+            try:
+                with open(f"{LOJA}/catalogo.json", encoding="utf-8") as f:
+                    catalogo = json.load(f)
+            except (OSError, ValueError) as e:
+                print("catálogo:", e, flush=True)
+                catalogo = {}
+        for i, nome, atalhos in loja:
+            if extras.keys() & set(atalhos):
+                continue  # o próprio app já trouxe o ícone
+            c = catalogo.get(i, {})
+            outros.append((f"loja:{i}", nome, lambda lado, c=c: c.get("icone") and icone_loja(c["icone"], lado)
+                           or desenho("view-app-grid-symbolic", "azul", lado),
+                           (lambda u=c["url"]: abrir(["chromium", u.replace("{ip}", "127.0.0.1")])) if c.get("url")
+                           else (lambda i=i: self.ver_na_loja(i))))
+        achados += sorted(outros, key=lambda o: sem_acento(o[1]))
+        posicao = {c: n for n, c in enumerate(self.ordem)}  # ícones novos vão para o fim
+        return sorted(achados, key=lambda o: posicao.get(o[0], len(posicao)))
+
+    def ver_na_loja(self, i):
+        """Apps sem tela própria: abre a página deles na RaspOStore."""
+        self.pagina("loja")
+        self.abertas["loja"].ir(i)
+
+    def loja_mudou(self, _m, arquivo, _outro, evento):
+        if evento == Gio.FileMonitorEvent.CHANGES_DONE_HINT:  # instalado agora: aparece mesmo se já foi retirado
+            for i, _, atalhos in instalados_loja():
+                if i == arquivo.get_basename() and self.ocultos & {f"loja:{i}", *atalhos}:
+                    self.ocultos -= {f"loja:{i}", *atalhos}
+                    self.guardar()
+                    return
+        self.preencher()
+
+    # Personalização
+    def guardar(self):
+        with open(INICIO + ".novo", "w", encoding="utf-8") as f:
+            json.dump({"ordem": self.ordem, "ocultos": sorted(self.ocultos)}, f)
+        os.replace(INICIO + ".novo", INICIO)
+        self.preencher()
+
+    def segurou(self, gesto, x, y):
+        if self.editando:
+            return
+        filho = self.grade.get_child_at_pos(int(x), int(y))
+        gesto.set_state(Gtk.EventSequenceState.CLAIMED)  # soltar o dedo não abre o app
+        chave = filho.get_child().chave if filho else None
+        GLib.idle_add(lambda: self.editar(True, chave) and False)
+
+    def editar(self, ligar, chave=None):
+        self.editando, self.escolhido, self.movendo = ligar, chave, False
+        self.edicao.set_visible(ligar)
+        if ligar:
+            self.inicio()
+        self.preencher()
+
+    def escolher(self, chave):
+        if self.movendo and chave != self.escolhido:
+            ordem = [i[0] for i in self.itens()]
+            destino = ordem.index(chave)
+            ordem.remove(self.escolhido)
+            ordem.insert(destino, self.escolhido)
+            self.ordem, self.movendo = ordem, False
+            self.guardar()
+            return
+        self.escolhido, self.movendo = None if chave == self.escolhido else chave, False
+        self.preencher()
+
+    def comecar_mover(self):
+        self.movendo = not self.movendo
+        self.preencher()
+
+    def retirar_icone(self):
+        self.ocultos.add(self.escolhido)
+        self.escolhido = None
+        self.guardar()
+
+    def mostrar_icone(self, chave):
+        self.ocultos.discard(chave)
+        self.ordem = [c for c in [i[0] for i in self.itens()] if c != chave] + [chave]
+        self.guardar()
+
+    def dica(self):
+        if not self.editando:
+            return "raspOS"
+        return "Toque no lugar novo" if self.movendo else "Mova ou retire" if self.escolhido else "Toque em um ícone"
 
     def preencher(self):
         for w in self.grade.get_children():
             w.destroy()
-        for nome, icone, cor, alvo in APPS:
-            acao = (lambda a=alvo: self.pagina(a)) if isinstance(alvo, str) else (lambda a=alvo: abrir(a))
-            self.grade.add(self.atalho(nome, desenho(icone, cor, 52), acao))
-        extras = [a for a in Gio.AppInfo.get_all() if a.should_show() and a.get_id() not in OCULTOS]
-        for a in sorted(extras, key=lambda a: a.get_display_name().lower()):
-            img = Gtk.Image(gicon=a.get_icon() or Gio.ThemedIcon.new("application-x-executable"))
-            img.set_pixel_size(48)
-            img.set_size_request(52, 52)
-            self.grade.add(self.atalho(a.get_display_name(), img, lambda a=a: a.launch([], None)))
+        for chave, nome, imagem, acao in self.itens():
+            if chave not in self.ocultos:
+                self.grade.add(self.atalho(chave, nome, imagem(52), acao))
         self.grade.show_all()
+        self.mover.set_sensitive(bool(self.escolhido))
+        # Sem Ajustes não haveria como voltar a personalizar
+        self.retirar.set_sensitive(self.escolhido not in (None, "raspos:Ajustes"))
+        if hasattr(self, "barra"):
+            self.atualizar_janelas()
 
-    def atalho(self, nome, icone, acao):
-        b = com_classe(Gtk.Button(can_focus=False), "app")
+    def atalho(self, chave, nome, icone, acao):
+        b = com_classe(Gtk.Button(can_focus=False), "app", *(["escolhido"] if chave == self.escolhido else []))
+        b.chave = chave
         c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         c.pack_start(icone, False, False, 0)
         texto = Gtk.Label(label=nome, ellipsize=Pango.EllipsizeMode.END, max_width_chars=12)
@@ -1007,6 +1192,9 @@ class App:
         b.add(c)
 
         def clicar(_b):
+            if self.editando:
+                GLib.idle_add(lambda: self.escolher(chave) and False)
+                return
             # Evita abrir duas vezes: programas demoram alguns segundos no Pi
             if self.abrindo:
                 return
@@ -1047,7 +1235,7 @@ class App:
             self.abrindo()
             self.abrindo = None
         w = self.ativa()
-        self.barra.titulo.set_text(nome_janela(w) if w else "raspOS")
+        self.barra.titulo.set_text(nome_janela(w) if w else self.dica())
         self.barra.fechar.set_visible(bool(w))
         abertos = len(self.normais())
         self.barra.janelas.set_visible(bool(abertos))

@@ -1,5 +1,10 @@
 # Novidades
 
+## 1.4.0
+- Todo app instalado pela RaspOStore ganha um ícone na tela inicial, inclusive os que já estavam instalados e abrem pelo navegador.
+- A tela inicial pode ser personalizada: segure o dedo em um ícone para mover, retirar ou adicionar. Também em Ajustes > Personalizar a tela inicial.
+- Retirar um ícone não remove o app. Para voltar ao começo: Adicionar > Restaurar a tela original.
+
 ## 1.3.0
 - RaspOStore: loja com os apps do DietPi, com ícones, descrição em português, busca e botões Instalar, Abrir e Remover. Substitui o ícone Programas.
 - Tela nos pinos GPIO cerca de 57% mais rápida. Vale a partir da próxima reinicialização.

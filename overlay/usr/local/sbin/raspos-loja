@@ -2,9 +2,11 @@
 # raspos-loja: instala e remove apps do catalogo do DietPi para a RaspOStore (executar como root)
 P=/run/raspos-loja
 CATALOGO=/boot/dietpi/dietpi-software
+REGISTRO=/var/lib/raspos/loja # um arquivo por app: nome e os .desktop que ele trouxe
 BIN=/var/lib/dietpi/dietpi-software/.GLOBAL_PW.bin
 USO='Uso: raspos-loja <comando>
   instalar <id>   instala em segundo plano (veja os ids com: dietpi-software list)
+  terminal <id>   instala neste terminal, para apps que fazem perguntas
   remover <id>    remove em segundo plano
   senha           mostra a senha inicial dos apps instalados pela loja'
 erro(){ echo "$1" >&2; exit 1; }
@@ -25,8 +27,21 @@ criar_senha(){
 
 instalado(){ grep -qxF "aSOFTWARE_INSTALL_STATE[$1]=2" /boot/dietpi/.installed; }
 
+conhecido(){ [[ $1 =~ ^[a-z0-9]+$ ]] && grep -q "^[[:blank:]]*software_id='$1'" "$CATALOGO" || erro "App desconhecido: $1"; }
+
+atalhos(){ find /usr/share/applications /usr/local/share/applications -name '*.desktop' -printf '%f\n' 2> /dev/null | LC_ALL=C sort -u; }
+
+# A tela inicial le esta pasta para mostrar os icones dos apps instalados pela loja
+registrar(){ # id [.desktop que ja existiam]
+	local nome novos
+	nome=$("$CATALOGO" list --machine-readable | awk -F'|' -v i="$1" '{ split($1, a, " ") } a[1] == i { print $3 }')
+	novos=$(tail -n +2 "$REGISTRO/$1" 2> /dev/null; [[ ! $2 ]] || LC_ALL=C comm -13 <(echo "$2") <(atalhos))
+	mkdir -p "$REGISTRO"
+	printf '%s\n' "${nome:-$1}" $novos > "$REGISTRO/$1"
+}
+
 iniciar(){ # acao id
-	[[ $2 =~ ^[a-z0-9]+$ ]] && grep -q "^[[:blank:]]*software_id='$2'" "$CATALOGO" || erro "App desconhecido: $2"
+	conhecido "$2"
 	systemctl -q is-active raspos-loja && erro 'Já existe uma instalação em andamento'
 	if [[ $1 == instalar ]]; then
 		(( $(df --output=avail -m / | tail -1) >= 1000 )) || erro 'Pouco espaço no cartão: libere pelo menos 1 GB'
@@ -40,7 +55,8 @@ iniciar(){ # acao id
 }
 
 rodar(){ # acao id
-	local acao=$1 id=$2 logind
+	local acao=$1 id=$2 logind antes
+	antes=$(atalhos)
 	logind=$(systemctl is-enabled systemd-logind 2> /dev/null)
 	resultado=falha
 	trap "echo '$acao $id '\$resultado > $P/estado" EXIT
@@ -49,16 +65,26 @@ rodar(){ # acao id
 	if [[ $acao == instalar ]]; then
 		criar_senha
 		"$CATALOGO" install "$id"
-		instalado "$id" && resultado=ok
+		instalado "$id" && { registrar "$id" "$antes"; resultado=ok; }
 	else
 		"$CATALOGO" uninstall "$id"
-		instalado "$id" || resultado=ok
+		instalado "$id" || { rm -f "$REGISTRO/$id"; resultado=ok; }
 	fi
 	# O DietPi liga o logind a cada instalacao; com ele, a interface so abre depois da rede (40 s a mais)
 	[[ $logind != masked ]] || systemctl mask --now systemd-logind
 }
 
+terminal(){ # id
+	local logind antes; conhecido "$1"
+	logind=$(systemctl is-enabled systemd-logind 2> /dev/null); antes=$(atalhos)
+	"$CATALOGO" install "$1"
+	instalado "$1" && registrar "$1" "$antes"
+	[[ $logind != masked ]] || systemctl mask --now systemd-logind
+}
+
 case $1 in
+	terminal) terminal "$2";;
+	registrar) conhecido "$2"; instalado "$2" && registrar "$2";;
 	instalar|remover) iniciar "$1" "$2";;
 	_rodar) rodar "$2" "$3";;
 	senha) senha;;
