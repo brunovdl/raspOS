@@ -506,6 +506,9 @@ class App:
         self.barra = Barra(self)
         for sinal in ("active-window-changed", "window-opened", "window-closed"):
             self.tela.connect(sinal, lambda *_a: self.atualizar_janelas())
+        # O título muda com a janela já aberta: página que carrega, arquivo salvo, pasta nova
+        self.tela.connect("window-opened", lambda _t, w: w.connect(
+            "name-changed", lambda _w: self.atualizar_janelas()))
         Gio.AppInfoMonitor.get().connect("changed", lambda _m: self.preencher())
         self.atualizar_janelas()
 

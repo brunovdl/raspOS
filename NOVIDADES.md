@@ -1,5 +1,8 @@
 # Novidades
 
+## 1.2.1
+- Corrigido: o título na barra não acompanhava a página ou o arquivo aberto.
+
 ## 1.2.0
 - Nova logo do raspOS.
 - Abertura gráfica ao ligar e ao desligar, no lugar do texto. Aparece a partir da próxima reinicialização.
