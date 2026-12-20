@@ -8,6 +8,15 @@ DietPi (Debian 13) com interface de toque em português para telas de 3,5" (480x
 
 Veja todas as telas em **[brunovdl.github.io/raspOS](https://brunovdl.github.io/raspOS/)**.
 
+## Instalar
+1. Baixe a [última versão da imagem](https://github.com/brunovdl/raspOS/releases/latest/download/raspOS.img.xz) (`raspOS.img.xz`). Não precisa descompactar.
+2. Abra o [Raspberry Pi Imager](https://www.raspberrypi.com/software/), escolha o seu Raspberry Pi e, em sistema operacional, a última opção: **Usar imagem personalizada** ("Use custom").
+3. Selecione o arquivo e o cartão (8 GB ou mais) e grave, sem personalizar. Tudo o que estiver no cartão é apagado.
+4. Coloque o cartão no Pi, ligue e toque nos alvos para calibrar.
+
+Usuário e senha iniciais: `dietpi` / `dietpi`. O SSH vem ligado: troque a senha em **Ajustes** antes de usar em rede pública.
+Tela em branco ou com cores erradas: veja o [LEIA-ME.txt](build/LEIA-ME.txt), que também fica no cartão.
+
 ## Atualizar um aparelho
 **Ajustes > Atualizar o raspOS**, ou por SSH: `sudo raspos-atualizar instalar`.
 Para voltar a uma versão: `sudo raspos-atualizar instalar 1.1.0`.
@@ -31,7 +40,8 @@ A página do projeto sai de `marca/pagina.modelo.html` com `python marca/pagina.
 4. Refaça a página com `python marca/pagina.py`: versão, novidades e número de apps entram sozinhos.
 5. Envie o commit para a `main`. Sem mudar `VERSAO`, nada é publicado.
 
-O GitHub monta o pacote e publica o Release. Os aparelhos passam a ver a versão nova.
+O GitHub baixa o DietPi oficial, monta o pacote e a imagem, testa a imagem no emulador e só então publica o Release. Os aparelhos passam a ver a versão nova.
+Para testar a montagem sem publicar, envie o commit para o ramo `imagem`.
 
 ## RaspOStore
 O catálogo vem do DietPi instalado no aparelho. Descrições, avisos e ícones ficam em `loja/apps.txt`; depois de mudar, rode:
@@ -43,8 +53,7 @@ node loja/gerar.mjs lista.txt
 
 Ícones: [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) e [Simple Icons](https://simpleicons.org). As marcas pertencem aos seus donos.
 
-## Gerar a imagem completa
-Coloque a imagem `DietPi_RPi234.img` nesta pasta, abra o Docker Desktop e rode `.\gerar-imagem.ps1`.
-Perfis de tela e solução de problemas: [LEIA-ME.txt](build/LEIA-ME.txt).
+## Gerar a imagem no seu PC
+Só para desenvolvimento. Coloque a imagem `DietPi_RPi234.img` nesta pasta, abra o Docker Desktop e rode `.\gerar-imagem.ps1`.
 
 O raspOS não é afiliado ao [DietPi](https://dietpi.com) nem à Raspberry Pi.
