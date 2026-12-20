@@ -1,5 +1,15 @@
 # Novidades
 
+## 1.3.0
+- RaspOStore: loja com os apps do DietPi, com ícones, descrição em português, busca e botões Instalar, Abrir e Remover. Substitui o ícone Programas.
+- Tela nos pinos GPIO cerca de 57% mais rápida. Vale a partir da próxima reinicialização.
+- O ícone tocado mostra "Abrindo…" na hora, enquanto o app carrega.
+- A barra mostra processador, temperatura e memória em tempo real. Para esconder: Ajustes > Uso do sistema na barra.
+- O botão de início agora é a logo do raspOS.
+- Apps abertos mostra o ícone de cada app.
+- Girar a tela 180° reinicia sozinho e mantém o toque calibrado.
+- O tipo de tela saiu dos Ajustes. Para trocar: `sudo raspos-ctl tela <perfil>`.
+
 ## 1.2.1
 - Corrigido: o título na barra não acompanhava a página ou o arquivo aberto.
 

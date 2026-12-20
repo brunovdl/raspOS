@@ -1,2 +1,2 @@
 # Ajustes para tela 480x320, toque e 1 GB de RAM (sem GPU nas telas SPI)
-export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --touch-events=enabled --enable-low-end-device-mode --process-per-site --disable-gpu --force-device-scale-factor=0.8 --no-first-run --disable-features=Translate,TranslateUI --password-store=basic"
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --touch-events=enabled --enable-low-end-device-mode --process-per-site --disable-gpu --force-device-scale-factor=0.8 --no-first-run --disable-smooth-scrolling --wm-window-animations-disabled --animation-duration-scale=0 --disable-features=Translate,TranslateUI --password-store=basic"

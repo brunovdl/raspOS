@@ -73,12 +73,13 @@ ul{padding-left:1.2em;margin:28px auto 0}li{max-width:70ch;margin-top:8px}
 <div class="duo"><figure><div class="tela"><img src="docs/telas/23-ligando.png" alt="Framboesa com parte dos gomos acesos" style="animation:none"></div><figcaption><b>Ligando</b>O progresso se baseia no tempo da última vez</figcaption></figure>
 <figure><div class="tela"><img src="docs/telas/24-encerrando.png" alt="Framboesa apagada com o texto Encerrando" style="animation:none"></div><figcaption><b>Desligando</b>O aviso fica na tela até o sistema parar</figcaption></figure></div></section>
 
-<section class="gal"><div><h2>Todas as telas</h2><p>Versão 1.2.0, capturada em um Raspberry Pi 3B+ real, em 480x320. Os nomes de rede e os IPs são exemplos.</p></div><div id="telas"></div></section>
+<section class="gal"><div><h2>Todas as telas</h2><p>Versão 1.3.0, capturada em um Raspberry Pi 3B+ real, em 480x320. Os nomes de rede e os IPs são exemplos.</p></div><div id="telas"></div></section>
 <script>{
 const G=[["Início e janelas",[["01-inicio","Tela inicial"],["02-inicio2","Tela inicial, rolada"],["16-abertos","Apps abertos"],["19-teclado","Teclado virtual"]]],
 ["Conexão, som e energia",[["03-wifi","Wi-Fi"],["04-wifi-senha","Senha do Wi-Fi"],["05-som","Som"],["06-energia","Desligar"]]],
-["Ajustes",[["07-ajustes","Ajustes"],["07b","Ajustes, rolado"],["08-atualizar","Atualizar o raspOS"],["21-calibrar","Calibrar toque"],["09-tipo","Tipo de tela"],["10-senha","Trocar senha"],["11-sobre","Sobre"]]],
-["Programas",[["22-internet","Internet"],["13-arquivos","Arquivos"],["12-terminal","Terminal"],["14-texto","Texto"],["18-fotos","Fotos"],["15-calc","Calculadora"],["17-tarefas","Tarefas"],["20-programas","Programas (DietPi)","Catálogo do DietPi, em inglês"]]]];
+["Ajustes",[["07-ajustes","Ajustes"],["07b","Ajustes, rolado"],["08-atualizar","Atualizar o raspOS"],["21-calibrar","Calibrar toque"],["09-girar","Girar a tela"],["10-senha","Trocar senha"],["11-sobre","Sobre"]]],
+["RaspOStore",[["20-loja","Loja de apps"],["25-loja-categoria","Categoria"],["26-loja-app","Página do app"]]],
+["Programas",[["22-internet","Internet"],["13-arquivos","Arquivos"],["12-terminal","Terminal"],["14-texto","Texto"],["18-fotos","Fotos"],["15-calc","Calculadora"],["17-tarefas","Tarefas"]]]];
 document.getElementById("telas").innerHTML=G.map(([g,l])=>`<h3>${g}</h3><div class="grade">${l.map(([a,n,o])=>`<figure><img src="docs/telas/${a}.png" loading="lazy" alt="Tela ${n}" width="480" height="320"><figcaption><b>${n}</b>${o?`<span class="obs">${o}</span>`:""}</figcaption></figure>`).join("")}</div>`).join("");
 const b=document.getElementById("boot");
 document.getElementById("repetir").addEventListener("click",()=>{const n=b.innerHTML;b.innerHTML="";void b.offsetWidth;b.innerHTML=n});

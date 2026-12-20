@@ -32,6 +32,16 @@ A página do projeto sai de `marca/pagina.modelo.html` com `python marca/pagina.
 
 O GitHub monta o pacote e publica o Release. Os aparelhos passam a ver a versão nova.
 
+## RaspOStore
+O catálogo vem do DietPi instalado no aparelho. Descrições, avisos e ícones ficam em `loja/apps.txt`; depois de mudar, rode:
+
+```
+dietpi-software list --machine-readable > lista.txt   # no Pi
+node loja/gerar.mjs lista.txt
+```
+
+Ícones: [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) e [Simple Icons](https://simpleicons.org). As marcas pertencem aos seus donos.
+
 ## Gerar a imagem completa
 Coloque a imagem `DietPi_RPi234.img` nesta pasta, abra o Docker Desktop e rode `.\gerar-imagem.ps1`.
 Perfis de tela e solução de problemas: [LEIA-ME.txt](build/LEIA-ME.txt).

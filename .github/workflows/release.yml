@@ -23,6 +23,8 @@ jobs:
           python3 overlay/usr/local/bin/raspos-calibrar --autoteste
           python3 overlay/usr/local/sbin/raspos-abertura --autoteste overlay/usr/local/share/raspos/abertura
           bash -n overlay/usr/local/sbin/raspos-ctl
+          bash -n overlay/usr/local/sbin/raspos-loja
+          python3 -m json.tool overlay/usr/local/share/raspos/loja/catalogo.json > /dev/null
           bash build/pacote.sh .
       - name: Publicar se a versao for nova
         run: |

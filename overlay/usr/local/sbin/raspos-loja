@@ -1,0 +1,66 @@
+#!/bin/bash
+# raspos-loja: instala e remove apps do catalogo do DietPi para a RaspOStore (executar como root)
+P=/run/raspos-loja
+CATALOGO=/boot/dietpi/dietpi-software
+BIN=/var/lib/dietpi/dietpi-software/.GLOBAL_PW.bin
+USO='Uso: raspos-loja <comando>
+  instalar <id>   instala em segundo plano (veja os ids com: dietpi-software list)
+  remover <id>    remove em segundo plano
+  senha           mostra a senha inicial dos apps instalados pela loja'
+erro(){ echo "$1" >&2; exit 1; }
+[[ $EUID == 0 ]] || erro 'Execute como root (sudo raspos-loja ...)'
+
+cifra=(-a -md sha256 -aes-256-cbc -iter 10000 -salt -pass 'pass:DietPiRocks!') # formato do proprio DietPi
+senha(){ [[ -f $BIN ]] && openssl enc -d "${cifra[@]}" -in "$BIN" 2> /dev/null; }
+
+# O DietPi usaria "dietpi" como senha de todos os apps, o que deixa a rede aberta a qualquer um
+criar_senha(){
+	local s; s=$(senha)
+	[[ $s && $s != dietpi ]] && return
+	s=$(LC_ALL=C tr -dc 'a-km-np-z2-9' < /dev/urandom | head -c 10)
+	mkdir -p "${BIN%/*}"
+	(umask 077; openssl enc -e "${cifra[@]}" -out "$BIN" <<< "$s") || erro 'Falha ao criar a senha dos apps'
+	sed -i 's/^[[:blank:]]*AUTO_SETUP_GLOBAL_PASSWORD=.*/#AUTO_SETUP_GLOBAL_PASSWORD= # Guardada pelo raspos-loja/' /boot/dietpi.txt
+}
+
+instalado(){ grep -qxF "aSOFTWARE_INSTALL_STATE[$1]=2" /boot/dietpi/.installed; }
+
+iniciar(){ # acao id
+	[[ $2 =~ ^[a-z0-9]+$ ]] && grep -q "^[[:blank:]]*software_id='$2'" "$CATALOGO" || erro "App desconhecido: $2"
+	systemctl -q is-active raspos-loja && erro 'Já existe uma instalação em andamento'
+	if [[ $1 == instalar ]]; then
+		(( $(df --output=avail -m / | tail -1) >= 1000 )) || erro 'Pouco espaço no cartão: libere pelo menos 1 GB'
+	else
+		case $2 in x11|alsa|chromium|dropbear|dietpiramlog) erro 'Este app faz parte do raspOS e não pode ser removido';; esac
+	fi
+	mkdir -p "$P"; : > "$P/log"; echo "$1 $2 andamento" > "$P/estado"
+	# Unidade propria: fechar a loja ou reiniciar a interface nao interrompe a instalacao
+	systemctl reset-failed raspos-loja 2> /dev/null
+	systemd-run --quiet --collect --unit=raspos-loja "$0" _rodar "$1" "$2" || { echo "$1 $2 falha" > "$P/estado"; erro 'Falha ao iniciar'; }
+}
+
+rodar(){ # acao id
+	local acao=$1 id=$2 logind
+	logind=$(systemctl is-enabled systemd-logind 2> /dev/null)
+	resultado=falha
+	trap "echo '$acao $id '\$resultado > $P/estado" EXIT
+	exec > "$P/log" 2>&1 < /dev/null
+	export G_INTERACTIVE=0 DEBIAN_FRONTEND=noninteractive TERM=dumb HOME=/root
+	if [[ $acao == instalar ]]; then
+		criar_senha
+		"$CATALOGO" install "$id"
+		instalado "$id" && resultado=ok
+	else
+		"$CATALOGO" uninstall "$id"
+		instalado "$id" || resultado=ok
+	fi
+	# O DietPi liga o logind a cada instalacao; com ele, a interface so abre depois da rede (40 s a mais)
+	[[ $logind != masked ]] || systemctl mask --now systemd-logind
+}
+
+case $1 in
+	instalar|remover) iniciar "$1" "$2";;
+	_rodar) rodar "$2" "$3";;
+	senha) senha;;
+	*) echo "$USO"; [[ ! $1 || $1 == -h || $1 == --help ]];;
+esac

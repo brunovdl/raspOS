@@ -12,9 +12,16 @@ arquivo raspos-telas.txt, que fica nesta mesma pasta:
   - cores negativas (branco aparece preto)  -> gpio-ips
   - tela ligada por HDMI                    -> hdmi
   - tela ligada por cabo flat (DSI)         -> dsi
-Imagem tremendo ou com riscos: baixe speed=20000000 para speed=16000000.
+Imagem tremendo, com riscos ou cores erradas: baixe speed=20000000 para
+speed=16000000, ou por SSH: sudo raspos-ctl mhz 16
 
 Pelo SSH:  sudo raspos-ctl tela <perfil> [rotacao]
+Girar 180 graus:  sudo raspos-ctl girar
+
+APPS
+RaspOStore, na tela inicial. Por SSH:
+  sudo raspos-loja instalar <id>      (ids: dietpi-software list)
+  sudo raspos-loja senha              (senha inicial dos apps)
 
 TOQUE FORA DO LUGAR
 Ajustes > Calibrar toque. Se nao der para tocar, por SSH:

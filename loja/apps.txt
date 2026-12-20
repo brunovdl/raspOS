@@ -1,0 +1,216 @@
+# id|ícone|descrição em português|aviso (opcional)
+# ícone: nome em homarr-labs/dashboard-icons, ou si:nome em simple-icons; vazio = usa o ícone da categoria
+adguardhome|adguard-home|Bloqueia anúncios e rastreadores em todos os aparelhos da rede.|@dns
+adsbfeeder|adsb|Acompanha aviões com um receptor de rádio USB e envia os dados a sites de rastreamento.
+airsonic|airsonic|Servidor para ouvir sua coleção de músicas pelo navegador.
+allogui||Interface web para configurar tocadores de áudio da Allo.
+alloguifull||Interface web da Allo com todos os tocadores de áudio incluídos.
+alsa||Sistema de som do Linux.
+amiberry||Emulador do computador Amiga.|@tela
+amiberrylite||Emulador do computador Amiga para aparelhos mais simples.|@tela
+ampache|ampache|Servidor de músicas e vídeos com interface web.
+apache|apache|Servidor de sites popular e completo.
+aria2|ariang|Gerenciador de downloads com interface web.
+avahidaemon||Faz o aparelho ser encontrado pelo nome na rede.
+baikal|baikal|Servidor leve de agenda e contatos.
+bazarr|bazarr|Baixa legendas para filmes e séries automaticamente.
+beets|beets|Organiza sua coleção de músicas. Usado pelo Terminal.
+birdnetgo|birdnet|Identifica pássaros pelo canto, usando um microfone.
+blynkserver||Servidor para controlar projetos eletrônicos pelo app Blynk.
+box64||Executa programas de PC (x86 de 64 bits) no Raspberry.
+box86||Executa programas de PC (x86 de 32 bits) no Raspberry.
+cava||Mostra barras que dançam com a música, no Terminal.
+certbot|lets-encrypt|Cria e renova certificados para sites seguros (HTTPS).
+chromium|chromium|Navegador de internet.
+composer|si:composer|Gerenciador de pacotes para programação em PHP.
+cuberite|minecraft|Servidor leve de Minecraft com interface web.
+cups|cups|Compartilha impressoras na rede.
+deluge|deluge|Baixa torrents, com interface web.
+dietpidashboard|dietpi|Painel web para ver e controlar este aparelho.
+dietpiramlog||Guarda os registros do sistema na memória para poupar o cartão.
+docker|docker|Executa aplicativos em contêineres.
+dockercompose|docker|Gerencia conjuntos de contêineres Docker.
+domoticz|domoticz|Central de automação residencial.
+dropbear||Acesso remoto por SSH, em versão leve.
+dxxrebirth||Jogos Descent 1 e 2.|@tela
+emby|emby|Servidor de filmes, séries e músicas para a casa toda.
+fail2ban|fail2ban|Bloqueia quem erra a senha muitas vezes ao tentar invadir.
+ffmpeg|si:ffmpeg|Converte áudio e vídeo. Usado por outros aplicativos.
+filebrowser|filebrowser|Gerencia os arquivos do aparelho pelo navegador.
+firefox|firefox|Navegador de internet da Mozilla.
+fish|si:fishshell|Terminal mais amigável, com sugestões enquanto você digita.
+foldingathome|foldingathome|Doa processamento para pesquisas de doenças.|@pesado
+forgejo|forgejo|Hospeda projetos de programação com Git.
+freshrss|freshrss|Reúne notícias de vários sites em um só lugar.
+frp|frp|Dá acesso, pela internet, a serviços da sua rede.
+fuguhub||Nuvem leve com site, álbum e blog.
+gimp|gimp|Editor de imagens completo.|@tela
+git|git|Controle de versões para projetos de programação.
+gitea|gitea|Hospeda projetos de programação com Git.
+gmediarender|dlna|Recebe música de outros aparelhos da rede (DLNA).
+gnustep|gnustep|Outro ambiente de área de trabalho.|@desktop
+go|go|Linguagem de programação Go.
+gogs|gogs|Hospeda projetos de programação com Git.
+grafana|grafana|Cria painéis e gráficos com seus dados.
+gzdoom||Motor moderno para jogar Doom.|@tela
+haproxy|haproxy|Distribui acessos entre vários servidores.
+homeassistant|home-assistant|Central para automatizar e controlar a casa.|@pesado
+homebox|homebox|Inventário das coisas da casa.
+homebridge|homebridge|Faz aparelhos comuns funcionarem com o app Casa, da Apple.
+homer|homer|Página inicial com atalhos para seus serviços.
+htpcmanager||Controla sua central de mídia de qualquer lugar.
+i2c||Ativa sensores e placas que usam I2C.
+icecast|icecast|Transmite uma rádio pela rede.
+immich|immich|Guarda e organiza fotos e vídeos do celular.|@pesado
+immichml|immich|Reconhecimento de rostos e busca inteligente para o Immich.|@pesado
+influxdb|influxdb|Banco de dados para medições ao longo do tempo.
+jackett|jackett|Liga aplicativos de download a vários buscadores de torrents.
+javajdk|java|Ferramentas para programar em Java.
+javajre|java|Necessário para executar programas em Java.
+jellyfin|jellyfin|Servidor livre de filmes, séries e músicas para a casa toda.
+k3s|k3s|Kubernetes em versão leve.|@pesado
+kavita|kavita|Leitor e servidor de livros, quadrinhos e mangás.
+kodi|kodi|Central de mídia para TV.|@tela
+koel|koel|Ouve suas músicas pelo navegador.
+komga|komga|Servidor de quadrinhos e mangás com leitor web.
+kubo|ipfs|Participa da rede de arquivos descentralizada IPFS.
+lamp|apache|Conjunto para sites: Apache, MariaDB e PHP.
+lasp|apache|Conjunto para sites: Apache, SQLite e PHP.
+lazylibrarian|lazylibrarian|Organiza e baixa livros e audiolivros.
+lemp|nginx|Conjunto para sites: Nginx, MariaDB e PHP.
+lesp|nginx|Conjunto para sites: Nginx, SQLite e PHP.
+lidarr|lidarr|Acompanha artistas e baixa músicas automaticamente.
+lighttpd|lighttpd|Servidor de sites muito leve.
+linuxdash||Mostra o uso do sistema pelo navegador.
+llmp|lighttpd|Conjunto para sites: Lighttpd, MariaDB e PHP.
+llsp|lighttpd|Conjunto para sites: Lighttpd, SQLite e PHP.
+lms|lyrion|Servidor de música para tocadores Squeezebox.
+logrotate||Compacta registros antigos do sistema.
+lxde||Outro ambiente de área de trabalho, leve.|@desktop
+lxqt||Outro ambiente de área de trabalho, leve.|@desktop
+mariadb|mariadb|Banco de dados para sites e aplicativos.
+mate|si:ubuntumate|Outro ambiente de área de trabalho.|@desktop
+mc||Gerenciador de arquivos para o Terminal.
+mediawiki|mediawiki|Cria uma wiki, como a Wikipédia.
+medusa|medusa|Acompanha séries e baixa novos episódios.
+microblogpub||Blog pessoal ligado a redes como o Mastodon.|@terminal
+microk8s|kubernetes|Kubernetes simples de instalar.|@pesado
+mineos|minecraft|Gerencia servidores de Minecraft pelo navegador.|@pesado
+minio|minio|Armazenamento de arquivos compatível com Amazon S3.
+mjpgstreamer||Transmite a imagem de uma câmera pela rede.
+moonlightcli||Joga no Raspberry os jogos que rodam no seu PC. Usado pelo Terminal.
+moonlightgui||Joga no Raspberry os jogos que rodam no seu PC.|@tela
+mopidy||Toca músicas e rádios, com interface web.
+mosquitto|mqtt|Troca mensagens entre sensores e automações (MQTT).
+motioneye|motioneye|Vigilância com câmeras pelo navegador.
+mpd||Tocador de música controlado por outros aplicativos.
+mumbleserver|mumble|Servidor de conversa por voz.
+mympd|mympd|Interface web para o tocador MPD.
+naadaemon||Recebe áudio do HQPlayer pela rede.
+navidrome|navidrome|Ouve sua coleção de músicas pelo navegador ou celular.
+netdata|netdata|Monitora o sistema em tempo real.
+nextcloud|nextcloud|Sua própria nuvem: arquivos, fotos, agenda e contatos.|@pesado
+nextcloudtalk|nextcloud|Chamadas de vídeo no Nextcloud.|@terminal
+nfsclient||Acessa pastas de outros computadores por NFS.
+nfsserver||Compartilha pastas na rede por NFS, ideal para Linux.
+nginx|nginx|Servidor de sites leve e rápido.
+nodejs|nodejs|Executa programas em JavaScript.
+nodered|node-red|Cria automações ligando blocos na tela.
+nomachine||Acessa a tela de outro computador ou deste aparelho.
+nukkit|minecraft|Servidor de Minecraft para celulares.
+nzbget|nzbget|Baixa arquivos da Usenet.
+ocis|owncloud|Guarda e compartilha arquivos na sua própria nuvem.
+octoprint|octoprint|Controla impressoras 3D pelo navegador.
+ompd||Tocador web completo para o MPD.
+openhab|openhab|Central de automação residencial.|@pesado
+opensshclient||Conecta a outros computadores por SSH.
+opensshserver||Acesso remoto por SSH, em versão completa.|Substitui o Dropbear, o acesso SSH que já vem no raspOS.
+opentyrian||Jogo clássico de nave.|@tela
+openvpn|openvpn|Servidor de VPN clássico.
+paperlessngx|paperless-ngx|Digitaliza, organiza e busca documentos.|@pesado
+papermc|minecraft|Servidor rápido de Minecraft com plugins.|@pesado
+php|php|Linguagem usada por muitos sites.
+phpbb|si:phpbb|Cria um fórum de discussões.
+phpmyadmin|phpmyadmin|Gerencia bancos MariaDB pelo navegador.
+phpsysinfo||Mostra informações do sistema pelo navegador.
+pihole|pi-hole|Bloqueia anúncios e rastreadores em todos os aparelhos da rede.|@dns
+pijuice||Controla a bateria PiJuice para Raspberry.
+pispc||Controla a placa de energia da Audiophonics.
+pivpn|pivpn|Instala uma VPN para acessar sua casa de fora.
+plex|plex|Servidor de filmes, séries e músicas para a casa toda.
+podman|podman|Executa contêineres, como o Docker.
+portainer|portainer|Gerencia o Docker pelo navegador.
+postgresql|postgresql|Banco de dados avançado.
+proftpd||Servidor de arquivos FTP completo.
+prometheus|prometheus|Coleta medições de sistemas ao longo do tempo.
+prometheusexporter|prometheus|Envia medições deste aparelho ao Prometheus.
+prowlarr|prowlarr|Centraliza os buscadores usados por Radarr, Sonarr e outros.
+python3|python|Ferramentas para programar em Python.
+qbittorrent|qbittorrent|Baixa torrents, com interface web.
+radarr|radarr|Acompanha filmes e os baixa automaticamente.
+raspotify|spotify|Transforma o Raspberry em caixa de som do Spotify.
+rclone|rclone|Sincroniza arquivos com nuvens como Google Drive.
+readymedia|dlna|Envia vídeos e músicas a TVs da rede (DLNA).
+realvncserver|vnc|Acessa a tela deste aparelho à distância.
+redis|redis|Banco de dados rápido em memória.
+remoteit||Acessa seus aparelhos pela internet com segurança.
+restic|restic|Faz cópias de segurança. Usado pelo Terminal.
+roonbridge|roon|Transforma o aparelho em tocador do Roon.
+roonextmanager|roon|Gerencia extensões do Roon.
+roonserver|roon|Servidor de música Roon.
+rpigpio|raspberry-pi|Controla os pinos do Raspberry com Python.
+rpimonitor|raspberry-pi|Monitora o Raspberry pelo navegador.
+rsyslog||Grava os registros do sistema em arquivos.
+rtorrent|rutorrent|Baixa torrents, com interface web.
+rustdeskclient|rustdesk|Acessa a tela de outros computadores.|@tela
+rustdeskserver|rustdesk|Servidor próprio para o acesso remoto RustDesk.
+sabnzbd|sabnzbd|Baixa arquivos da Usenet pelo navegador.
+sambaclient|samba-server|Acessa pastas compartilhadas do Windows.
+sambaserver|samba-server|Compartilha pastas com Windows, Mac e celulares.
+scrypted|scrypted|Integra câmeras a Google, Alexa e Apple.|@pesado
+sfpg||Galeria de fotos simples pelo navegador.
+shairportsync|si:airplayaudio|Recebe música do iPhone, iPad e Mac (AirPlay).
+snapcastclient|snapcast|Toca a mesma música em vários cômodos (caixa de som).
+snapcastserver|snapcast|Toca a mesma música em vários cômodos (servidor).
+soju|irc|Mantém você conectado a salas de bate-papo IRC.
+solidping||Avisa quando um site ou serviço sai do ar.
+sonarr|sonarr|Acompanha séries e baixa novos episódios.
+spotifyd|spotify|Toca Spotify sem interface.
+sqlite|sqlite|Banco de dados simples, em um só arquivo.
+squeezelite|squeezebox-server|Toca música do Lyrion Music Server.
+steam|steam|Loja e biblioteca de jogos.|@tela
+synapse|matrix|Servidor de conversas da rede Matrix.|@pesado
+syncthing|syncthing|Sincroniza pastas entre seus aparelhos, sem nuvem.
+tailscale|tailscale|VPN simples para acessar sua casa de fora.
+tasmoadmin|tasmoadmin|Gerencia tomadas e lâmpadas com Tasmota.
+tautulli|tautulli|Mostra o que está sendo visto no Plex.
+tigervncserver|vnc|Acessa a tela deste aparelho à distância.
+torhotspot|si:torproject|Passa pelo Tor tudo o que usa o ponto de Wi-Fi.|@hotspot
+torrelay|si:torproject|Ajuda a rede Tor emprestando sua conexão.|@terminal
+transmission|transmission|Baixa torrents, com interface web.
+ubooquity|ubooquity|Servidor de livros e quadrinhos.
+unbound|unbound|Resolve endereços da internet sem depender de terceiros.
+unrar||Abre arquivos .rar.
+uptimekuma|uptime-kuma|Avisa quando um site ou serviço sai do ar.
+urbackupserver|urbackup|Faz cópia de segurança dos computadores da casa.
+uv|si:uv|Gerenciador rápido de pacotes Python.
+vaultwarden|vaultwarden|Guarda suas senhas em casa, com os apps do Bitwarden.
+virtualhere||Compartilha aparelhos USB pela rede.
+vscodium|si:vscodium|Editor de código, versão livre do VS Code.|@tela
+vsftpd||Servidor de arquivos FTP leve.
+webiopi||Controla os pinos do Raspberry pelo navegador.
+webmin|webmin|Administra o sistema pelo navegador.
+whodb|whodb|Explora bancos de dados pelo navegador.
+wifihotspot||Transforma o aparelho em ponto de Wi-Fi.|@hotspot
+wireguard|wireguard|VPN simples, rápida e moderna.|@terminal
+wiringpi|raspberry-pi|Controla os pinos do Raspberry em linguagem C.
+wordpress|wordpress|Cria sites e blogs.
+x11||Base da interface gráfica.
+xfce|si:xfce|Outro ambiente de área de trabalho, leve.|@desktop
+xfcepowermanager|si:xfce|Controle de energia e brilho para outros ambientes.
+xrdp|microsoft-remote-desktop|Acessa este aparelho pela Área de Trabalho Remota do Windows.
+yacy||Buscador de internet descentralizado.|@pesado
+ympd|mympd|Interface web leve para o tocador MPD.
+ytdlp|yt-dlp|Baixa vídeos e áudios de sites. Usado pelo Terminal.
+yuvomi|yuvomi|Organiza a família: agenda, tarefas, refeições e gastos.
+zerotier|zerotier|Rede privada entre seus aparelhos pela internet.
