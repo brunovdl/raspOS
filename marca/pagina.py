@@ -1,5 +1,5 @@
 """Monta a página de apresentação da marca (index.html, publicada no GitHub Pages) com os SVG gerados por gerar.py."""
-import os, re
+import html as escapar, json, os, re
 from gerar import *
 P = os.path.join(AQUI, "..")
 m = lambda n: open(os.path.join(AQUI, n), encoding="utf8").read().strip()
@@ -14,8 +14,14 @@ def anim():
             i += 1
     return (f'<g transform="translate(176 52) scale(1.28)"><g class="fo">{folhas()}</g>{out}</g>'
             f'<g class="no" transform="translate(158 262) scale(.5)">{nome("#f4f1f2", "#f25a82")}</g>')
+raiz = lambda *n: open(os.path.join(P, *n), encoding="utf8").read()
+versao = raiz("VERSAO").strip()
+notas = raiz("NOVIDADES.md").split(f"## {versao}\n")[1].split("\n## ")[0]
+novidades = "".join("<li>" + re.sub(r"`([^`]+)`", r"<code>\1</code>", escapar.escape(l[2:])) + "</li>" for l in notas.splitlines() if l.startswith("- "))
+apps = str(len(json.loads(raiz("overlay/usr/local/share/raspos/loja/catalogo.json"))))
 html = open(os.path.join(AQUI, "pagina.modelo.html"), encoding="utf8").read()
 for k, v in {"ANIM": anim(), "ESCURO": m("logo-fundo-escuro.svg"), "CLARO": m("logo-fundo-claro.svg"), "SIMB": m("simbolo.svg"),
+             "VERSAO": versao, "NOVIDADES": novidades, "APPS": apps,
              "MONOC": m("simbolo-claro.svg"), "MONOE": m("simbolo-escuro.svg"), "ICONE": m("icone.svg")}.items():
     html = html.replace("{{" + k + "}}", v)
 assert "{{" not in html

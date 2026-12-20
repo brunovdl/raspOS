@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <title>raspOS: sistema de toque para Raspberry Pi</title>
-<meta name="description" content="raspOS: sistema com interface de toque em português para Raspberry Pi 3B+ com tela de 3,5 polegadas, baseado em DietPi.">
+<meta name="description" content="raspOS: sistema com interface de toque em português e loja de apps para Raspberry Pi 3B+ com tela de 3,5 polegadas, baseado em DietPi.">
 <meta property="og:title" content="raspOS">
 <meta property="og:description" content="Interface de toque em português para Raspberry Pi 3B+ com tela de 3,5 polegadas.">
 <meta property="og:image" content="https://brunovdl.github.io/raspOS/docs/telas/01-inicio.png">
@@ -44,36 +44,72 @@ figcaption{margin-top:10px;font-size:15px;color:var(--soft)}figcaption b{display
 .pale{background:var(--pale)}
 .duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px;margin-top:32px}
 .duo .tela{border-radius:8px}.parado *{animation:none!important}
-ul{padding-left:1.2em;margin:28px auto 0}li{max-width:70ch;margin-top:8px}
+html{scroll-behavior:smooth}a{color:var(--berry)}
+nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:clamp(20px,3vw,40px)}nav a{display:inline-flex;align-items:center;min-height:44px;color:#f7d5df;font-weight:700;text-decoration:none}nav a:hover{color:#fff;text-decoration:underline}a:focus-visible{outline:3px solid var(--berry);outline-offset:3px}nav a:focus-visible{outline-color:#fff}
+.lado{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(28px,5vw,72px);align-items:center}.alto{align-items:start}.lado .bt{margin-top:24px}
+.lado .tela img{animation:none}section .pi{box-shadow:0 14px 0 light-dark(#e9bccb,#120a0e)}
+.passos{margin:20px 0 0;padding-left:1.4em}.passos li,.lista li{max-width:62ch;margin-top:10px;padding-left:4px}.passos li::marker{color:var(--berry);font-weight:700}
+.lista{margin:0;padding-left:1.2em}.lista li:first-child{margin-top:0}.lista li::marker{color:var(--berry)}
+.vitrine{list-style:none;padding:0;margin-top:clamp(36px,5vw,64px);display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:24px 12px}
+.vitrine li{display:grid;justify-items:center;gap:8px;font-size:14px;text-align:center}.vitrine img{width:72px;height:72px;padding:12px;background:#fff;border-radius:16px;object-fit:contain}
+.nota{margin-top:20px;font-size:15px;color:var(--soft)}code{overflow-wrap:anywhere;font-size:.92em}.texto h3{font-size:21px}
 .gal h3{margin-top:44px;padding-bottom:10px;border-bottom:3px solid var(--berry)}
 .grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:28px 24px;margin-top:20px}
 .grade img{width:100%;height:auto;border-radius:8px;aspect-ratio:3/2;background:#14181c}
 .obs{color:var(--berry);display:block}
-@media(max-width:760px){.hero,.duo{grid-template-columns:minmax(0,1fr)}.var{grid-template-columns:repeat(2,minmax(0,1fr))}.logos{grid-template-columns:minmax(0,1fr)}.cores{grid-template-columns:repeat(2,minmax(0,1fr))}.cores div{padding-top:32px}}
-@media(prefers-reduced-motion:reduce){.tela *{animation:none!important}}
+@media(max-width:760px){.hero,.duo,.lado{grid-template-columns:minmax(0,1fr)}.var{grid-template-columns:repeat(2,minmax(0,1fr))}.logos{grid-template-columns:minmax(0,1fr)}.cores{grid-template-columns:repeat(2,minmax(0,1fr))}.cores div{padding-top:32px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.tela *{animation:none!important}}
 </style></head><body>
-<header><div class="hero"><div><h1>O Raspberry Pi na ponta do dedo</h1>
-<p>O raspOS é um sistema em português para o Raspberry Pi 3B+ com tela de toque de 3,5 polegadas. É baseado em DietPi e recebe novidades sem regravar o cartão.</p>
-<a class="bt" href="https://github.com/brunovdl/raspOS">Ver no GitHub</a>
+<header><nav><a href="#loja">RaspOStore</a><a href="#novidades">Novidades</a><a href="#instalar">Instalar</a><a href="#todas">Telas</a><a href="#marca">Marca</a></nav>
+<div class="hero"><div><h1>O Raspberry Pi na ponta do dedo</h1>
+<p>O raspOS é um sistema em português para o Raspberry Pi 3B+ com tela de toque de 3,5 polegadas. Instala apps com um toque e recebe novidades sem regravar o cartão.</p>
+<a class="bt" href="#instalar">Instalar ou atualizar</a>
 <button id="repetir">Ver a abertura de novo</button></div>
 <div class="pi"><div class="tela" id="boot" role="img" aria-label="Abertura: a framboesa se completa ícone por ícone e a tela inicial aparece">
 <svg viewBox="0 0 480 320">{{ANIM}}</svg><img src="docs/telas/01-inicio.png" alt=""></div></div></div></header>
 
-<section><div><h2>Uma framboesa feita de ícones</h2>
-<p>Cada gomo é um app, no mesmo formato arredondado dos botões da tela inicial. O gomo claro é o que está sendo tocado. O nome usa a Cantarell, a letra que o sistema já usa.</p></div>
-<div class="logos"><div class="e">{{ESCURO}}</div><div class="c">{{CLARO}}</div></div>
-<div class="var">
-<figure><div class="e">{{ICONE}}</div><figcaption><b>Ícone</b>Para o GitHub e atalhos</figcaption></figure>
-<figure><div class="e">{{MONOC}}</div><figcaption><b>Uma cor, clara</b>Sobre fundos coloridos</figcaption></figure>
-<figure><div class="c">{{MONOE}}</div><figcaption><b>Uma cor, escura</b>Para imprimir ou gravar</figcaption></figure>
-<figure><div class="tam"><span style="width:64px">{{SIMB}}</span><span style="width:36px">{{SIMB}}</span><span style="width:24px">{{SIMB}}</span></div><figcaption><b>Tamanhos reduzidos</b>64, 36 e 24 pixels</figcaption></figure></div>
-<div class="cores"><div style="background:#e23a68;color:#fff"><b>Framboesa</b><br>#e23a68</div><div style="background:#14181c;color:#fff"><b>Fundo da tela</b><br>#14181c</div><div style="background:#a81f49;color:#fff"><b>Sombra</b><br>#a81f49</div><div style="background:#4fb477;color:#14181c"><b>Folha</b><br>#4fb477</div><div style="background:#fff1f4;color:#14181c"><b>Toque</b><br>#fff1f4</div></div></section>
+<section id="loja" class="pale"><div class="lado"><div><h2>RaspOStore: instalar um app é tocar em um botão</h2>
+<p>A loja traz o catálogo do DietPi, com {{APPS}} apps, para dentro da tela. Cada um tem descrição em português, e a busca funciona com ou sem acento.</p>
+<ol class="passos"><li><b>Procure</b> por nome ou por assunto, como “música” ou “câmera”.</li><li><b>Toque em Instalar.</b> Você pode sair da loja: a instalação continua.</li><li><b>Abra</b> na própria tela ou pelo navegador de outro aparelho da casa.</li></ol></div>
+<div class="pi"><div class="tela"><img src="docs/telas/25-loja-categoria.png" alt="RaspOStore com Icecast, Jellyfin, Kavita e Kodi" style="animation:none"></div></div></div>
+<ul class="vitrine">
+<li><img src="overlay/usr/local/share/raspos/loja/icones/jellyfin.png" alt="" width="48" height="48"><span>Jellyfin</span></li>
+<li><img src="overlay/usr/local/share/raspos/loja/icones/home-assistant.png" alt="" width="48" height="48"><span>Home Assistant</span></li>
+<li><img src="overlay/usr/local/share/raspos/loja/icones/pi-hole.png" alt="" width="48" height="48"><span>Pi-hole</span></li>
+<li><img src="overlay/usr/local/share/raspos/loja/icones/nextcloud.png" alt="" width="48" height="48"><span>Nextcloud</span></li>
+<li><img src="overlay/usr/local/share/raspos/loja/icones/kodi.png" alt="" width="48" height="48"><span>Kodi</span></li>
+<li><img src="overlay/usr/local/share/raspos/loja/icones/spotify.png" alt="" width="48" height="48"><span>Raspotify</span></li>
+<li><img src="overlay/usr/local/share/raspos/loja/icones/plex.png" alt="" width="48" height="48"><span>Plex</span></li>
+<li><img src="overlay/usr/local/share/raspos/loja/icones/syncthing.png" alt="" width="48" height="48"><span>Syncthing</span></li>
+<li><img src="overlay/usr/local/share/raspos/loja/icones/vaultwarden.png" alt="" width="48" height="48"><span>vaultwarden</span></li>
+<li><img src="overlay/usr/local/share/raspos/loja/icones/qbittorrent.png" alt="" width="48" height="48"><span>qBittorrent</span></li>
+<li><img src="overlay/usr/local/share/raspos/loja/icones/firefox.png" alt="" width="48" height="48"><span>Firefox</span></li>
+<li><img src="overlay/usr/local/share/raspos/loja/icones/gimp.png" alt="" width="48" height="48"><span>GIMP</span></li>
+<li><img src="overlay/usr/local/share/raspos/loja/icones/node-red.png" alt="" width="48" height="48"><span>Node-RED</span></li>
+<li><img src="overlay/usr/local/share/raspos/loja/icones/octoprint.png" alt="" width="48" height="48"><span>OctoPrint</span></li>
+<li><img src="overlay/usr/local/share/raspos/loja/icones/motioneye.png" alt="" width="48" height="48"><span>motionEye</span></li>
+<li><img src="overlay/usr/local/share/raspos/loja/icones/wordpress.png" alt="" width="48" height="48"><span>WordPress</span></li>
+<li><img src="overlay/usr/local/share/raspos/loja/icones/tailscale.png" alt="" width="48" height="48"><span>Tailscale</span></li>
+<li><img src="overlay/usr/local/share/raspos/loja/icones/grafana.png" alt="" width="48" height="48"><span>Grafana</span></li>
+</ul><p class="nota">Alguns apps são pesados para 1 GB de memória ou pedem uma tela maior. A loja avisa antes de instalar.</p></section>
+
+<section id="dia"><div><h2>O dia a dia cabe em 480 por 320</h2><p>Navegador, arquivos, texto, fotos, som e Wi-Fi, com alvos grandes para o dedo e teclado virtual.</p></div>
+<div class="duo"><figure><div class="tela"><img src="docs/telas/16-abertos.png" alt="Lista de apps abertos com ícone, nome e botão de fechar" style="animation:none"></div><figcaption><b>Apps abertos</b>Toque no nome para voltar ao app ou no ✕ para fechar</figcaption></figure>
+<figure><div class="tela"><img src="docs/telas/22-internet.png" alt="Navegador aberto, com uso do sistema na barra" style="animation:none"></div><figcaption><b>Barra sempre à vista</b>Processador, temperatura e memória em tempo real</figcaption></figure></div></section>
 
 <section class="pale"><div><h2>Da tomada à tela inicial em cerca de 20 segundos</h2><p>Os gomos acendem enquanto o sistema carrega. Se algo falhar, o texto técnico volta a aparecer para mostrar o problema.</p></div>
 <div class="duo"><figure><div class="tela"><img src="docs/telas/23-ligando.png" alt="Framboesa com parte dos gomos acesos" style="animation:none"></div><figcaption><b>Ligando</b>O progresso se baseia no tempo da última vez</figcaption></figure>
 <figure><div class="tela"><img src="docs/telas/24-encerrando.png" alt="Framboesa apagada com o texto Encerrando" style="animation:none"></div><figcaption><b>Desligando</b>O aviso fica na tela até o sistema parar</figcaption></figure></div></section>
 
-<section class="gal"><div><h2>Todas as telas</h2><p>Versão 1.3.0, capturada em um Raspberry Pi 3B+ real, em 480x320. Os nomes de rede e os IPs são exemplos.</p></div><div id="telas"></div></section>
+<section id="novidades"><div class="lado alto"><div><h2>O que mudou na versão {{VERSAO}}</h2><p>Os aparelhos recebem a versão nova pela internet, sem regravar o cartão.</p>
+<a class="bt" href="https://github.com/brunovdl/raspOS/releases">Todas as versões</a></div>
+<ul class="lista">{{NOVIDADES}}</ul></div></section>
+
+<section id="instalar" class="pale"><div><h2>Instalar ou atualizar</h2><p>Feito e testado para o Raspberry Pi 3B+ com tela de 3,5 polegadas encaixada nos pinos GPIO (chip ILI9486).</p></div>
+<div class="duo texto"><div><h3>Já tenho o raspOS</h3><ol class="passos"><li>Conecte o aparelho à internet.</li><li>Abra <b>Ajustes</b> e toque em <b>Atualizar o raspOS</b>.</li><li>Toque em <b>Atualizar agora</b>. A interface reabre sozinha.</li></ol><p class="nota">Vale da versão 1.1.0 em diante. Na 1.0.0, siga o passo único do <a href="https://github.com/brunovdl/raspOS#atualizar-um-aparelho">guia de atualização</a>.</p></div>
+<div><h3>Vou começar do zero</h3><ol class="passos"><li>Baixe o projeto e a imagem do DietPi para Raspberry Pi.</li><li>Gere a imagem do raspOS em um PC com Windows e Docker.</li><li>Grave no cartão, ligue e toque nos alvos para calibrar.</li></ol><p class="nota">A imagem pronta ainda não está disponível para baixar. O <a href="https://github.com/brunovdl/raspOS#gerar-a-imagem-completa">guia de geração</a> tem os comandos.</p></div></div></section>
+
+<section class="gal" id="todas"><div><h2>Todas as telas</h2><p>Versão {{VERSAO}}, capturada em um Raspberry Pi 3B+ real, em 480x320. Os nomes de rede e os IPs são exemplos.</p></div><div id="telas"></div></section>
 <script>{
 const G=[["Início e janelas",[["01-inicio","Tela inicial"],["02-inicio2","Tela inicial, rolada"],["16-abertos","Apps abertos"],["19-teclado","Teclado virtual"]]],
 ["Conexão, som e energia",[["03-wifi","Wi-Fi"],["04-wifi-senha","Senha do Wi-Fi"],["05-som","Som"],["06-energia","Desligar"]]],
@@ -84,4 +120,13 @@ document.getElementById("telas").innerHTML=G.map(([g,l])=>`<h3>${g}</h3><div cla
 const b=document.getElementById("boot");
 document.getElementById("repetir").addEventListener("click",()=>{const n=b.innerHTML;b.innerHTML="";void b.offsetWidth;b.innerHTML=n});
 }</script>
-<footer><p>O raspOS é um projeto independente, baseado em <a href="https://dietpi.com">DietPi</a>, sem vínculo com o DietPi nem com a Raspberry Pi. <a href="https://github.com/brunovdl/raspOS/releases">Versões e novidades</a></p></footer></body></html>
+<section id="marca"><div><h2>Uma framboesa feita de ícones</h2>
+<p>Cada gomo é um app, no mesmo formato arredondado dos botões da tela inicial. O gomo claro é o que está sendo tocado. O nome usa a Cantarell, a letra que o sistema já usa.</p></div>
+<div class="logos"><div class="e">{{ESCURO}}</div><div class="c">{{CLARO}}</div></div>
+<div class="var">
+<figure><div class="e">{{ICONE}}</div><figcaption><b>Ícone</b>Para o GitHub e atalhos</figcaption></figure>
+<figure><div class="e">{{MONOC}}</div><figcaption><b>Uma cor, clara</b>Sobre fundos coloridos</figcaption></figure>
+<figure><div class="c">{{MONOE}}</div><figcaption><b>Uma cor, escura</b>Para imprimir ou gravar</figcaption></figure>
+<figure><div class="tam"><span style="width:64px">{{SIMB}}</span><span style="width:36px">{{SIMB}}</span><span style="width:24px">{{SIMB}}</span></div><figcaption><b>Tamanhos reduzidos</b>64, 36 e 24 pixels</figcaption></figure></div>
+<div class="cores"><div style="background:#e23a68;color:#fff"><b>Framboesa</b><br>#e23a68</div><div style="background:#14181c;color:#fff"><b>Fundo da tela</b><br>#14181c</div><div style="background:#a81f49;color:#fff"><b>Sombra</b><br>#a81f49</div><div style="background:#4fb477;color:#14181c"><b>Folha</b><br>#4fb477</div><div style="background:#fff1f4;color:#14181c"><b>Toque</b><br>#fff1f4</div></div></section>
+<footer><p>O raspOS é um projeto independente, baseado em <a href="https://dietpi.com">DietPi</a>, sem vínculo com o DietPi nem com a Raspberry Pi. <a href="https://github.com/brunovdl/raspOS">Código no GitHub</a>. Ícones dos apps: <a href="https://github.com/homarr-labs/dashboard-icons">Dashboard Icons</a> e <a href="https://simpleicons.org">Simple Icons</a>; as marcas pertencem aos seus donos.</p></footer></body></html>

@@ -28,7 +28,8 @@ A página do projeto sai de `marca/pagina.modelo.html` com `python marca/pagina.
 1. Mude os arquivos em `overlay/` (a pasta espelha o sistema do Pi).
 2. Programas novos necessários vão em `build/dependencias.txt`.
 3. Aumente o número em `VERSAO` e descreva as mudanças em `NOVIDADES.md`.
-4. Envie o commit para a `main`. Sem mudar `VERSAO`, nada é publicado.
+4. Refaça a página com `python marca/pagina.py`: versão, novidades e número de apps entram sozinhos.
+5. Envie o commit para a `main`. Sem mudar `VERSAO`, nada é publicado.
 
 O GitHub monta o pacote e publica o Release. Os aparelhos passam a ver a versão nova.
 
