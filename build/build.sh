@@ -1,9 +1,9 @@
 #!/bin/bash
-# Gera a imagem raspOS a partir da imagem DietPi. Roda dentro do container (veja gerar-imagem.ps1).
+# Gera a imagem raspOS a partir da imagem DietPi. Roda dentro do container (veja imagem.sh).
 set -euo pipefail
 ORIGEM=/w/DietPi_RPi234.img
 TRAB=/build/raspos.img
-SAIDA=/w/raspOS-RPi3B+-3.5pol.img.xz
+SAIDA=/w/raspOS.img.xz # nome fixo: o link da ultima versao no GitHub depende dele
 R=/build/root
 TAMANHO=3900M
 PACOTES=(
@@ -29,8 +29,10 @@ mkdir -p "$R"
 cp --sparse=always "$ORIGEM" "$TRAB"
 truncate -s "$TAMANHO" "$TRAB"
 sfdisk -q -N2 "$TRAB" <<< ',+'
-LB=$(losetup -f --show -o $((2048 * 512)) --sizelimit $((262144 * 512)) "$TRAB")
-LR=$(losetup -f --show -o $((264192 * 512)) "$TRAB")
+# Inicio e tamanho das particoes 1 (boot) e 2 (sistema), em setores
+read -r B_INI B_TAM R_INI _ < <(sfdisk -d "$TRAB" | sed -n 's/.*start= *\([0-9]*\), size= *\([0-9]*\).*/\1 \2/p' | tr '\n' ' ')
+LB=$(losetup -f --show -o $((B_INI * 512)) --sizelimit $((B_TAM * 512)) "$TRAB")
+LR=$(losetup -f --show -o $((R_INI * 512)) "$TRAB")
 e2fsck -fp "$LR" || (( $? <= 1 ))
 resize2fs "$LR"
 mount "$LR" "$R"
@@ -110,12 +112,14 @@ cp /w/build/LEIA-ME.txt "$R/boot/firmware/"
 sed -i 's/\r*$/\r/' "$R/boot/firmware/LEIA-ME.txt" "$TELAS"
 
 passo 'Finalizando'
+$A clean
+rm -rf "$R"/var/lib/apt/lists/*
 df -h "$R" "$R/boot/firmware"
 sync
 fstrim "$R" || :
 desmontar
 trap - EXIT
-LR=$(losetup -f --show -o $((264192 * 512)) "$TRAB")
+LR=$(losetup -f --show -o $((R_INI * 512)) "$TRAB")
 e2fsck -fp "$LR" || (( $? <= 1 ))
 losetup -d "$LR"
 if [[ ${1:-} != --sem-compactar ]]; then
