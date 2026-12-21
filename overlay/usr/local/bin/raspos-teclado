@@ -1,0 +1,37 @@
+#!/usr/bin/python3
+# Teclado na tela do raspOS: o Onboard com uma correção.
+# No Onboard 1.4.1 com Python 3.13, osk.Virtkey.keysym_from_unicode quebra
+# ("bad format char") e nenhuma tecla definida por caractere funciona:
+# ? . , ' ; @ ! : acentos, símbolos e emojis. Aqui o keysym é calculado em
+# Python (regra do X11: Latin-1 é o próprio código; o resto, 0x01000000 + código).
+import sys
+
+from Onboard.Exceptions import chain_handler
+sys.excepthook = chain_handler
+
+from Onboard import Keyboard
+
+
+def keysym(vk, char):
+    try:
+        return vk.keysym_from_unicode(char)
+    except SystemError:
+        o = ord(char)
+        return o if 0x20 <= o <= 0x7e or 0xa0 <= o <= 0xff else 0x01000000 + o
+
+
+def press_unicode(self, char):
+    if self._vk:
+        self.press_keysym(keysym(self._vk, char))
+
+
+def release_unicode(self, char):
+    if self._vk:
+        self.release_keysym(keysym(self._vk, char))
+
+
+Keyboard.KeySynthVirtkey.press_unicode = press_unicode
+Keyboard.KeySynthVirtkey.release_unicode = release_unicode
+
+from Onboard.OnboardGtk import OnboardGtk
+OnboardGtk()

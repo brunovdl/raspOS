@@ -44,6 +44,12 @@ if [ -n "$2" ] && dpkg --compare-versions "$2" lt 1.3.0; then
 	P=$(/usr/local/sbin/raspos-ctl tela 2> /dev/null) || P=
 	case $P in "gpio "*) /usr/local/sbin/raspos-ctl tela ${P% *} ${P#* } || :;; esac
 fi
+# 1.8.2: teclado na tela com as teclas de caractere (? . , acentos) funcionando: troca o Onboard que esta aberto
+O='^/usr/bin/python3 /usr/bin/onboard'
+if pkill -f "$O" 2> /dev/null; then
+	sleep 2; pkill -KILL -f "$O" 2> /dev/null || :
+	runuser -u dietpi -- env DISPLAY=:0 setsid /usr/local/bin/raspos-teclado > /dev/null 2>&1 < /dev/null &
+fi
 systemctl daemon-reload 2> /dev/null || :
 systemctl enable raspos-gui.service raspos-abertura.service raspos-encerrando.service raspos-casa.service raspos-memoria.service raspos-lume.service 2> /dev/null || :
 systemctl restart raspos-casa.service raspos-lume.service 2> /dev/null || :

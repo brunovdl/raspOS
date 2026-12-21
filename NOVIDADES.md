@@ -1,5 +1,9 @@
 # Novidades
 
+## 1.8.2
+- Teclado na tela: voltaram a funcionar as teclas que não são letras nem números, como ? . , ' ; @ ! : e os símbolos ¿ ¡ € § e os emojis.
+- Acentos: segure uma letra para escolher á, ã, â, é, ç e outros.
+
 ## 1.8.1
 - Casa: corrigida uma janela preta vazia que podia aparecer logo depois de fechar a Casa.
 
