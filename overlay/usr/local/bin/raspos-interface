@@ -1337,6 +1337,8 @@ class Casa(Pagina):
             self.por(rotulo("O serviço da Casa não está respondendo. Tentando de novo…", "aviso"))
 
     def mostrar(self, e):
+        if not self.vivo:  # chegou depois de fechar: não redesenha a janela destruída
+            return
         self.estado = e
         if self.configurando:
             return

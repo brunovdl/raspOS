@@ -1,5 +1,8 @@
 # Novidades
 
+## 1.8.1
+- Casa: corrigida uma janela preta vazia que podia aparecer logo depois de fechar a Casa.
+
 ## 1.8.0
 - Lume, o assistente do raspOS: um personagem que mora na barra, ao lado do logo. Toque no rosto dele para conversar, em português, sobre o Pi, a casa, o tempo ou qualquer assunto.
 - O rosto do Lume muda conforme o que ele está fazendo: pensando, feliz, preocupado ou dormindo.
