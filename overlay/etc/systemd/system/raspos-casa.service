@@ -1,0 +1,14 @@
+[Unit]
+Description=Casa do raspOS: interruptores Smart Life pela rede local
+After=network.target
+
+[Service]
+User=dietpi
+ExecStart=/usr/local/sbin/raspos-casa servico
+Restart=always
+RestartSec=5
+# Pouca memoria no Pi: o servico cede a vez para a interface
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,485 @@
+#!/usr/bin/python3
+"""Casa do raspOS: controla os interruptores Tuya (Smart Life) pela rede local.
+
+  raspos-casa servico            roda o serviço (systemd: raspos-casa.service)
+  raspos-casa conectar           pede o Access ID e o Access Secret da Tuya e baixa os aparelhos
+  raspos-casa estado             mostra os cômodos
+  raspos-casa luz <cômodo> sim|nao
+  raspos-casa ventilador <cômodo> nao|1|2|3...
+  raspos-casa desligar-tudo
+
+O serviço atende em 127.0.0.1:8130 (só no próprio aparelho):
+  GET  /estado                 cômodos e o que está ligado
+  GET  /esperar?versao=N       espera até o estado mudar (até 25 s)
+  POST /comando                {"comodo": id, "luz": bool} | {"comodo": id, "ventilador": 0..N} | {"tudo": false}
+  POST /conectar               {"regiao": "us", "id": "...", "segredo": "..."}
+"""
+import json
+import os
+import queue
+import socket
+import subprocess
+import re
+import sys
+import threading
+import time
+import unicodedata
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+sys.path.insert(0, "/usr/local/lib/raspos")
+
+PASTA = os.environ.get("RASPOS_CASA", "/var/lib/raspos/casa")
+APARELHOS = f"{PASTA}/aparelhos.json"  # chaves locais vindas da Tuya: só o dono lê
+CASA = f"{PASTA}/casa.json"  # cômodos e o que cada botão comanda: pode ser editado à mão
+PORTA = 8130
+ENDERECO = f"http://127.0.0.1:{PORTA}"
+
+# Códigos das funções nos interruptores Tuya
+LUZ = ("light", "switch_led", "switch_led_1", "switch_light", "light_switch")
+VENT_LIGA = ("switch", "fan_switch", "switch_fan", "fan_power")
+VENT_VEL = ("fan_speed_enum", "fan_speed", "fan_speed_percent", "speed", "fan_level")
+TOMADA = re.compile(r"^switch(_\d+)?$")
+
+
+def ler(arquivo, padrao=None):
+    try:
+        with open(arquivo, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return padrao
+
+
+def gravar(arquivo, dados, privado=False):
+    os.makedirs(PASTA, exist_ok=True)
+    novo = arquivo + ".novo"
+    with open(os.open(novo, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600 if privado else 0o644),
+              "w", encoding="utf-8") as f:
+        json.dump(dados, f, ensure_ascii=False, indent=1)
+    os.replace(novo, arquivo)
+
+
+def ident(nome):
+    t = unicodedata.normalize("NFKD", nome).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "-", t).strip("-") or "comodo"
+
+
+# Montagem dos cômodos a partir das funções de cada aparelho
+def velocidades(m):
+    """Valores de velocidade de uma função: lista de textos (Enum) ou de números (Integer)."""
+    v = m.get("values") or {}
+    if isinstance(v, str):
+        try:
+            v = json.loads(v)
+        except ValueError:
+            v = {}
+    if m.get("type") == "Enum":
+        return [x for x in v.get("range", []) if str(x).lower() not in ("off", "0", "close")]
+    if m.get("type") == "Integer":
+        menor, maior = int(v.get("min", 1)), int(v.get("max", 3))
+        menor = max(menor, 1)
+        if maior - menor <= 5:
+            return list(range(menor, maior + 1))
+        return [round(menor + (maior - menor) * p) for p in (1 / 3, 2 / 3, 1)]
+    return []
+
+
+def desligado(m):
+    """Valor de velocidade que desliga o ventilador, para os que não têm tecla de ligar."""
+    v = m.get("values") or {}
+    if isinstance(v, str):
+        try:
+            v = json.loads(v)
+        except ValueError:
+            v = {}
+    if m.get("type") == "Enum":
+        return next((x for x in v.get("range", []) if str(x).lower() in ("off", "0", "close")), None)
+    if m.get("type") == "Integer" and int(v.get("min", 1)) <= 0:
+        return 0
+    return None
+
+
+def montar_comodos(aparelhos):
+    comodos, usados = [], set()
+    for a in aparelhos:
+        mapa = {str(dp): m for dp, m in (a.get("mapping") or {}).items()}
+        codigo = {m.get("code"): dp for dp, m in mapa.items()}
+        c = {"nome": a.get("name") or "Aparelho"}
+        vel = next((codigo[k] for k in VENT_VEL if k in codigo), None)
+        if vel:
+            liga = next((codigo[k] for k in VENT_LIGA if k in codigo), None)
+            c["ventilador"] = {"aparelho": a["id"], "liga": liga, "velocidade": vel,
+                               "valores": velocidades(mapa[vel]), "desliga": desligado(mapa[vel])}
+        luz = next((codigo[k] for k in LUZ if k in codigo), None)
+        if not luz:
+            # Interruptor comum: a primeira tecla que não é do ventilador acende a luz
+            liga = c.get("ventilador", {}).get("liga")
+            luz = next((dp for k, dp in sorted(codigo.items(), key=lambda x: str(x[0]))
+                        if k and TOMADA.match(k) and dp != liga), None)
+        if luz:
+            c["luz"] = {"aparelho": a["id"], "dp": luz}
+        if "luz" in c or "ventilador" in c:
+            base = i = ident(c["nome"])
+            n = 2
+            while i in usados:
+                i, n = f"{base}-{n}", n + 1
+            usados.add(i)
+            c["id"] = i
+            comodos.append(c)
+    return comodos
+
+
+def conectar(regiao, chave, segredo):
+    """Baixa da nuvem Tuya os aparelhos (com as chaves locais) e monta os cômodos. Devolve (ok, texto)."""
+    import tinytuya
+    try:
+        nuvem = tinytuya.Cloud(apiRegion=regiao, apiKey=chave.strip(), apiSecret=segredo.strip(),
+                               configFile="/dev/null")
+        if getattr(nuvem, "error", None):
+            return False, explicar(nuvem.error)
+        lista = nuvem.getdevices(verbose=False, include_map=True)
+    except Exception as e:  # noqa: BLE001 - qualquer falha da nuvem vira mensagem
+        return False, f"Não foi possível falar com a Tuya: {e}"
+    if isinstance(lista, dict):
+        return False, explicar(lista)
+    lista = [a for a in lista if a.get("key") and not a.get("sub")]
+    if not lista:
+        return False, ("A conta não tem aparelhos. Confira se o app Smart Life foi vinculado ao projeto "
+                       "e se a região do projeto é a mesma escolhida aqui.")
+    gravar(APARELHOS, lista, privado=True)
+    antigos = {c["id"]: c for c in ler(CASA, {}).get("comodos", [])}
+    novos = montar_comodos(lista)
+    # Nomes e ajustes feitos à mão continuam valendo
+    gravar(CASA, {"comodos": [antigos.get(c["id"], c) for c in novos]})
+    return True, f"{len(lista)} aparelhos e {len(novos)} cômodos encontrados."
+
+
+def explicar(erro):
+    texto = json.dumps(erro, ensure_ascii=False) if not isinstance(erro, str) else erro
+    if "1004" in texto or "sign invalid" in texto:
+        return "Access ID ou Access Secret errado."
+    if "1106" in texto or "permission deny" in texto:
+        return "Sem permissão: vincule o app Smart Life ao projeto na Tuya e ative o serviço IoT Core."
+    if "28841" in texto or "No permission" in texto or "28841101" in texto:
+        return "O serviço IoT Core do projeto não está ativo ou venceu. Renove no site da Tuya."
+    return f"A Tuya recusou: {texto[:160]}"
+
+
+# Serviço
+class Aparelho(threading.Thread):
+    """Uma conexão aberta com um interruptor: recebe o que muda e envia os comandos."""
+
+    def __init__(self, info, casa):
+        super().__init__(daemon=True)
+        self.info, self.casa = info, casa
+        self.id = info["id"]
+        self.dps, self.online = {}, False
+        self.fila = queue.Queue()
+        self.dev = None
+        self.tentativas = 0
+
+    def run(self):
+        import tinytuya
+        espera = 2
+        while True:
+            ip = self.info.get("ip") or self.casa.ip.get(self.id)
+            if not ip:
+                self.casa.procurar()
+                time.sleep(espera)
+                espera = min(espera * 2, 60)
+                continue
+            try:
+                d = self.dev = tinytuya.Device(self.id, ip, self.info["key"],
+                                               version=float(self.casa.versao_tuya.get(self.id) or
+                                                             self.info.get("version") or
+                                                             (3.3, 3.4, 3.5)[self.tentativas % 3]),
+                                               persist=True, connection_timeout=4, connection_retry_limit=1,
+                                               connection_retry_delay=1)
+                d.set_socketTimeout(5)
+                r = d.status()
+                if not r or "Error" in r:
+                    raise OSError((r or {}).get("Error", "sem resposta"))
+                d.set_socketTimeout(0.5)
+                self.atualizar(r.get("dps", {}), True)
+                espera, ultimo = 2, time.time()
+                self.info["version"] = d.version
+                while True:
+                    try:
+                        dps = self.fila.get_nowait()
+                        dps = {k: str(v) if isinstance(self.dps.get(k), str) and not isinstance(v, (bool, str)) else v
+                               for k, v in dps.items()}
+                        d.set_multiple_values(dps, nowait=True)
+                        self.atualizar(dps)  # mostra na hora; o interruptor confirma em seguida
+                    except queue.Empty:
+                        pass
+                    if time.time() - ultimo > 9:
+                        d.heartbeat()
+                        ultimo = time.time()
+                    r = d.receive()
+                    if r and "Error" in r:
+                        raise OSError(r["Error"])
+                    if r and r.get("dps"):
+                        self.atualizar(r["dps"], True)
+            except Exception as e:  # noqa: BLE001 - rede caiu, aparelho desligado, IP mudou
+                print(f"{self.info.get('name')}: {e}", flush=True)
+                self.atualizar({}, False)
+                try:
+                    self.dev and self.dev.close()
+                except Exception:  # noqa: BLE001
+                    pass
+                self.tentativas += 1
+                if self.tentativas % 3 == 0:  # tentou as três versões: talvez o IP tenha mudado
+                    self.casa.ip.pop(self.id, None)
+                time.sleep(espera)
+                espera = min(espera * 2, 60)
+
+    def atualizar(self, dps, online=None):
+        mudou = False
+        for k, v in dps.items():
+            if self.dps.get(str(k)) != v:
+                self.dps[str(k)] = v
+                mudou = True
+        if online is not None and online != self.online:
+            self.online, mudou = online, True
+        if mudou:
+            self.casa.mudou()
+
+    def enviar(self, dps):
+        self.fila.put({str(k): v for k, v in dps.items()})
+
+
+class Casa:
+    def __init__(self):
+        self.trava = threading.Condition()
+        self.versao = 0
+        self.ip, self.versao_tuya = {}, {}
+        self.procurando = threading.Lock()
+        self.aparelhos = {}
+        self.carregar()
+
+    def carregar(self):
+        for a in self.aparelhos.values():
+            a.info = {**a.info, "key": ""}  # a conexão antiga cai e não volta
+        self.lista = ler(APARELHOS, [])
+        self.comodos = ler(CASA, {}).get("comodos", [])
+        self.aparelhos = {}
+        for info in self.lista:
+            a = self.aparelhos[info["id"]] = Aparelho(info, self)
+            a.start()
+        self.mudou()
+
+    def procurar(self):
+        """Procura os interruptores na rede (eles se anunciam a cada poucos segundos)."""
+        if not self.procurando.acquire(blocking=False):
+            return
+        try:
+            from tinytuya import scanner
+            faltam = [i for i in self.aparelhos if i not in self.ip]
+            achados = scanner.devices(verbose=False, scantime=12, color=False, poll=False, byID=True,
+                                      wantids=faltam, tuyadevices=self.lista, assume_yes=True)
+            for i, d in (achados or {}).items():
+                if d.get("ip"):
+                    self.ip[i] = d["ip"]
+                    self.versao_tuya[i] = d.get("version")
+        except Exception as e:  # noqa: BLE001
+            print("procura:", e, flush=True)
+        try:
+            self.procurar_por_mac()
+        except Exception as e:  # noqa: BLE001
+            print("procura por MAC:", e, flush=True)
+        finally:
+            self.procurando.release()
+
+    def procurar_por_mac(self):
+        """Plano B, para roteadores que barram os anúncios: bate na porta 6668 de cada endereço
+        da rede e acha cada interruptor pelo MAC que a Tuya informou."""
+        macs = {a.info["mac"].lower(): i for i, a in self.aparelhos.items()
+                if a.info.get("mac") and i not in self.ip}
+        if not macs:
+            return
+        redes = set()
+        for linha in subprocess.run(["ip", "-4", "-o", "addr"], capture_output=True, text=True).stdout.splitlines():
+            p = linha.split()
+            if "inet" in p and not p[p.index("inet") + 1].startswith("127."):
+                redes.add(p[p.index("inet") + 1].split("/")[0].rsplit(".", 1)[0])
+
+        def tocar(ip):
+            with socket.socket() as s:
+                s.settimeout(1)
+                try:
+                    s.connect((ip, 6668))
+                except OSError:
+                    pass
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(48) as ex:
+            list(ex.map(tocar, [f"{r}.{n}" for r in redes for n in range(1, 255)]))
+        with open("/proc/net/arp") as f:
+            for linha in f.read().splitlines()[1:]:
+                p = linha.split()
+                if len(p) > 3 and p[3].lower() in macs:
+                    self.ip[macs[p[3].lower()]] = p[0]
+
+    def mudou(self):
+        with self.trava:
+            self.versao += 1
+            self.trava.notify_all()
+
+    def esperar(self, versao, limite=25):
+        with self.trava:
+            self.trava.wait_for(lambda: self.versao != versao, timeout=limite)
+
+    def estado(self):
+        saida = []
+        for c in self.comodos:
+            s = {"id": c["id"], "nome": c["nome"]}
+            if c.get("luz"):
+                a = self.aparelhos.get(c["luz"]["aparelho"])
+                s["luz"] = {"ligada": bool(a and a.dps.get(str(c["luz"]["dp"]))), "online": bool(a and a.online)}
+            v = c.get("ventilador")
+            if v:
+                a = self.aparelhos.get(v["aparelho"])
+                dps = a.dps if a else {}
+                valores = [str(x) for x in v.get("valores") or []]
+                atual = dps.get(str(v["velocidade"]))
+                atual = None if atual is None else str(atual)
+                ligado = bool(dps.get(str(v["liga"]))) if v.get("liga") else atual in valores
+                nivel = valores.index(atual) + 1 if atual in valores else 0
+                s["ventilador"] = {"ligado": ligado, "velocidade": nivel if ligado else 0,
+                                   "velocidades": len(valores), "online": bool(a and a.online)}
+            saida.append(s)
+        return {"versao": self.versao, "configurada": bool(self.lista), "comodos": saida}
+
+    def comando(self, pedido):
+        if "tudo" in pedido:
+            for c in self.comodos:
+                self.comando({"comodo": c["id"], "luz": False})
+                if c.get("ventilador"):
+                    self.comando({"comodo": c["id"], "ventilador": 0})
+            return True, "ok"
+        c = next((c for c in self.comodos if c["id"] == pedido.get("comodo")), None)
+        if not c:
+            return False, "cômodo desconhecido"
+        if "luz" in pedido and c.get("luz"):
+            self.aparelhos[c["luz"]["aparelho"]].enviar({c["luz"]["dp"]: bool(pedido["luz"])})
+        if "ventilador" in pedido and c.get("ventilador"):
+            v = c["ventilador"]
+            valores, nivel = v.get("valores") or [], int(pedido["ventilador"])
+            dps = {}
+            if v.get("liga"):
+                dps[v["liga"]] = nivel > 0
+            if nivel > 0 and valores:
+                dps[v["velocidade"]] = valores[min(nivel, len(valores)) - 1]
+            elif not v.get("liga") and v.get("desliga") is not None:
+                dps[v["velocidade"]] = v["desliga"]
+            if not dps:
+                return False, "este ventilador não tem como ser desligado pela Casa"
+            self.aparelhos[v["aparelho"]].enviar(dps)
+        return True, "ok"
+
+
+def servico():
+    casa = Casa()
+
+    class Pedido(BaseHTTPRequestHandler):
+        def responder(self, dados, codigo=200):
+            corpo = json.dumps(dados, ensure_ascii=False).encode()
+            self.send_response(codigo)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(corpo)))
+            self.end_headers()
+            self.wfile.write(corpo)
+
+        def do_GET(self):
+            if self.path == "/estado":
+                return self.responder(casa.estado())
+            m = re.fullmatch(r"/esperar\?versao=(\d+)", self.path)
+            if m:
+                casa.esperar(int(m.group(1)))
+                return self.responder(casa.estado())
+            self.responder({"erro": "não encontrado"}, 404)
+
+        def do_POST(self):
+            try:
+                pedido = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            except ValueError:
+                return self.responder({"erro": "pedido inválido"}, 400)
+            if self.path == "/comando":
+                ok, texto = casa.comando(pedido)
+            elif self.path == "/conectar":
+                ok, texto = conectar(pedido.get("regiao", "us"), pedido.get("id", ""), pedido.get("segredo", ""))
+                if ok:
+                    casa.carregar()
+            else:
+                return self.responder({"erro": "não encontrado"}, 404)
+            self.responder({"ok": ok, "texto": texto}, 200 if ok else 400)
+
+        def log_message(self, *_a):
+            pass
+
+    if casa.lista:
+        threading.Thread(target=casa.procurar, daemon=True).start()
+    ThreadingHTTPServer.daemon_threads = True
+    ThreadingHTTPServer(("127.0.0.1", PORTA), Pedido).serve_forever()
+
+
+# Linha de comando
+def pedir(caminho, dados=None):
+    req = urllib.request.Request(ENDERECO + caminho, data=json.dumps(dados).encode() if dados is not None else None,
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        return json.load(e)
+
+
+def achar(nome):
+    nome = ident(nome)
+    for c in pedir("/estado")["comodos"]:
+        if nome in (c["id"], ident(c["nome"])):
+            return c["id"]
+    sys.exit(f"Cômodo não encontrado: {nome}")
+
+
+def main():
+    acao = sys.argv[1] if len(sys.argv) > 1 else "estado"
+    if acao == "servico":
+        return servico()
+    if acao == "conectar":
+        import getpass
+        regiao = input("Região do projeto na Tuya [us]: ").strip() or "us"
+        chave = input("Access ID: ").strip()
+        segredo = getpass.getpass("Access Secret: ").strip()
+        r = pedir("/conectar", {"regiao": regiao, "id": chave, "segredo": segredo})
+        print(r.get("texto"))
+        return 0 if r.get("ok") else 1
+    if acao == "estado":
+        e = pedir("/estado")
+        if not e["configurada"]:
+            print("A Casa ainda não está conectada. Rode: sudo raspos-casa conectar")
+        for c in e["comodos"]:
+            partes = []
+            if "luz" in c:
+                partes.append("luz " + ("acesa" if c["luz"]["ligada"] else "apagada") +
+                              ("" if c["luz"]["online"] else " (sem conexão)"))
+            if "ventilador" in c:
+                v = c["ventilador"]
+                partes.append(f"ventilador na velocidade {v['velocidade']}" if v["ligado"] else "ventilador desligado")
+            print(f"{c['nome']}: {', '.join(partes)}")
+        return 0
+    if acao == "luz" and len(sys.argv) == 4:
+        r = pedir("/comando", {"comodo": achar(sys.argv[2]), "luz": sys.argv[3] in ("sim", "1", "liga", "acende")})
+    elif acao == "ventilador" and len(sys.argv) == 4:
+        v = sys.argv[3]
+        r = pedir("/comando", {"comodo": achar(sys.argv[2]), "ventilador": int(v) if v.isdigit() else 0})
+    elif acao == "desligar-tudo":
+        r = pedir("/comando", {"tudo": False})
+    else:
+        print(__doc__)
+        return 2
+    print(r.get("texto"))
+    return 0 if r.get("ok") else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

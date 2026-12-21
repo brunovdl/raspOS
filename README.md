@@ -43,6 +43,16 @@ A página do projeto sai de `marca/pagina.modelo.html` com `python marca/pagina.
 O GitHub baixa o DietPi oficial, monta o pacote e a imagem, testa a imagem no emulador e só então publica o Release. Os aparelhos passam a ver a versão nova.
 Para testar a montagem sem publicar, envie o commit para o ramo `imagem`.
 
+## Casa
+Controla interruptores Smart Life (Tuya) pela rede local. O serviço `raspos-casa` guarda as chaves dos aparelhos em `/var/lib/raspos/casa/` (só o usuário `dietpi` lê) e atende a tela em `127.0.0.1:8130`.
+
+- Ligar a conta: abra a Casa, ou rode `sudo raspos-casa conectar` com o Access ID e o Access Secret de um projeto Cloud em [iot.tuya.com](https://iot.tuya.com) vinculado ao app Smart Life.
+- Pelo terminal: `raspos-casa estado`, `raspos-casa luz sala sim`, `raspos-casa ventilador sala 2`, `raspos-casa desligar-tudo`.
+- Nomes e cômodos ficam em `/var/lib/raspos/casa/casa.json` e podem ser editados à mão.
+- Com o app Smart Life aberto, o celular pode ocupar a conexão local de um interruptor. O Pi tenta de novo sozinho.
+
+Usa a biblioteca [tinytuya](https://github.com/jasonacox/tinytuya) (MIT), em `overlay/usr/local/lib/raspos/tinytuya`.
+
 ## RaspOStore
 O catálogo vem do DietPi instalado no aparelho. Descrições, avisos e ícones ficam em `loja/apps.txt`; depois de mudar, rode:
 

@@ -22,3 +22,5 @@ rfkill
 iw
 wpasupplicant
 ca-certificates
+python3-cryptography
+python3-requests

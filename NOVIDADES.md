@@ -1,5 +1,12 @@
 # Novidades
 
+## 1.5.0
+- Casa: controle as luzes e os ventiladores dos interruptores Smart Life (Tuya) pela tela do Pi, pela rede de casa e sem depender da internet.
+- Cada cômodo mostra a luz e o ventilador. Toque no nome para escolher a velocidade. "Desligar tudo" apaga a casa inteira com um toque.
+- A tela acompanha na hora quando alguém usa o interruptor da parede ou o app no celular.
+- Para ligar a sua conta, abra a Casa e siga os três passos na tela. A conexão é feita uma única vez.
+- A Casa abre sozinha quando o Pi liga. Para desligar isso: Ajustes > Abrir a Casa ao ligar.
+
 ## 1.4.0
 - Todo app instalado pela RaspOStore ganha um ícone na tela inicial, inclusive os que já estavam instalados e abrem pelo navegador.
 - A tela inicial pode ser personalizada: segure o dedo em um ícone para mover, retirar ou adicionar. Também em Ajustes > Personalizar a tela inicial.

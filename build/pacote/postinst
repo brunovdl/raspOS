@@ -7,6 +7,10 @@ for g in video audio input render tty netdev plugdev; do
 done
 mkdir -p /var/lib/raspos
 chown dietpi: /var/lib/raspos
+# 1.5.0: Casa (chaves dos interruptores so para o dono)
+mkdir -p /var/lib/raspos/casa
+chown dietpi: /var/lib/raspos/casa
+chmod 700 /var/lib/raspos/casa
 # 1.4.0: apps com pagina propria instalados antes de a loja guardar o registro ganham icone na tela inicial
 if [ ! -d /var/lib/raspos/loja ]; then
 	mkdir /var/lib/raspos/loja
@@ -41,5 +45,6 @@ if [ -n "$2" ] && dpkg --compare-versions "$2" lt 1.3.0; then
 	case $P in "gpio "*) /usr/local/sbin/raspos-ctl tela ${P% *} ${P#* } || :;; esac
 fi
 systemctl daemon-reload 2> /dev/null || :
-systemctl enable raspos-gui.service raspos-abertura.service raspos-encerrando.service 2> /dev/null || :
+systemctl enable raspos-gui.service raspos-abertura.service raspos-encerrando.service raspos-casa.service 2> /dev/null || :
+systemctl restart raspos-casa.service 2> /dev/null || :
 # Nao reinicia a interface aqui: quem decide a hora e o raspos-atualizar

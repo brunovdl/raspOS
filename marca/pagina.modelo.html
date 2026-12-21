@@ -60,13 +60,18 @@ nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:clamp(20px,3vw,40px)}na
 @media(max-width:760px){.hero,.duo,.lado{grid-template-columns:minmax(0,1fr)}.var{grid-template-columns:repeat(2,minmax(0,1fr))}.logos{grid-template-columns:minmax(0,1fr)}.cores{grid-template-columns:repeat(2,minmax(0,1fr))}.cores div{padding-top:32px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.tela *{animation:none!important}}
 </style></head><body>
-<header><nav><a href="#loja">RaspOStore</a><a href="#novidades">Novidades</a><a href="#instalar">Instalar</a><a href="#todas">Telas</a><a href="#marca">Marca</a></nav>
+<header><nav><a href="#casa">Casa</a><a href="#loja">RaspOStore</a><a href="#novidades">Novidades</a><a href="#instalar">Instalar</a><a href="#todas">Telas</a><a href="#marca">Marca</a></nav>
 <div class="hero"><div><h1>O Raspberry Pi na ponta do dedo</h1>
-<p>O raspOS é um sistema em português para o Raspberry Pi 3B+ com tela de toque de 3,5 polegadas. Instala apps com um toque e recebe novidades sem regravar o cartão.</p>
+<p>O raspOS é um sistema em português para o Raspberry Pi 3B+ com tela de toque de 3,5 polegadas. Controla as luzes da casa, instala apps com um toque e recebe novidades sem regravar o cartão.</p>
 <a class="bt" href="#instalar">Baixar o raspOS</a>
 <button id="repetir">Ver a abertura de novo</button></div>
 <div class="pi"><div class="tela" id="boot" role="img" aria-label="Abertura: a framboesa se completa ícone por ícone e a tela inicial aparece">
 <svg viewBox="0 0 480 320">{{ANIM}}</svg><img src="docs/telas/01-inicio.png" alt=""></div></div></div></header>
+
+<section id="casa"><div class="lado"><div><h2>Casa: as luzes e os ventiladores na palma da mão</h2>
+<p>Os interruptores Smart Life (Tuya) da casa aparecem na tela do Pi, um cartão por cômodo. O controle é pela rede de casa: responde na hora e continua funcionando sem internet.</p>
+<ol class="passos"><li><b>Ligue a conta uma vez:</b> crie um projeto grátis em iot.tuya.com e leia o QR code com o app Smart Life.</li><li><b>Toque na luz ou no ventilador</b> de cada cômodo. No nome do cômodo, escolha a velocidade.</li><li><b>Desligar tudo</b> apaga a casa inteira antes de dormir ou de sair.</li></ol></div>
+<div class="pi"><div class="tela"><img src="docs/telas/29-casa.png" alt="Casa com Cozinha, Sala, Quarto 1 e Quarto 2" style="animation:none"></div></div></div></section>
 
 <section id="loja" class="pale"><div class="lado"><div><h2>RaspOStore: instalar um app é tocar em um botão</h2>
 <p>A loja traz o catálogo do DietPi, com {{APPS}} apps, para dentro da tela. Cada um tem descrição em português, e a busca funciona com ou sem acento.</p>
@@ -115,6 +120,7 @@ nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:clamp(20px,3vw,40px)}na
 const G=[["Início e janelas",[["01-inicio","Tela inicial"],["02-inicio2","Tela inicial, rolada"],["27-personalizar","Personalizar a tela inicial"],["28-adicionar","Trazer um ícone de volta"],["16-abertos","Apps abertos"],["19-teclado","Teclado virtual"]]],
 ["Conexão, som e energia",[["03-wifi","Wi-Fi"],["04-wifi-senha","Senha do Wi-Fi"],["05-som","Som"],["06-energia","Desligar"]]],
 ["Ajustes",[["07-ajustes","Ajustes"],["07b","Ajustes, rolado"],["08-atualizar","Atualizar o raspOS"],["21-calibrar","Calibrar toque"],["09-girar","Girar a tela"],["10-senha","Trocar senha"],["11-sobre","Sobre"]]],
+["Casa",[["29-casa","Casa"],["30-casa-comodo","Cômodo e velocidade do ventilador"]]],
 ["RaspOStore",[["20-loja","Loja de apps"],["25-loja-categoria","Categoria"],["26-loja-app","Página do app"]]],
 ["Programas",[["22-internet","Internet"],["13-arquivos","Arquivos"],["12-terminal","Terminal"],["14-texto","Texto"],["18-fotos","Fotos"],["15-calc","Calculadora"],["17-tarefas","Tarefas"]]]];
 document.getElementById("telas").innerHTML=G.map(([g,l])=>`<h3>${g}</h3><div class="grade">${l.map(([a,n,o])=>`<figure><img src="docs/telas/${a}.png" loading="lazy" alt="Tela ${n}" width="480" height="320"><figcaption><b>${n}</b>${o?`<span class="obs">${o}</span>`:""}</figcaption></figure>`).join("")}</div>`).join("");
