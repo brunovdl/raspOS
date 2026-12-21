@@ -26,6 +26,11 @@ window.barra { background: #0c0f11; color: #edeff1; }
 .barra button { border: none; border-radius: 0; background: none; box-shadow: none; padding: 0; min-width: 44px; min-height: 38px; color: #edeff1; }
 .barra button:active { background: #2b343b; }
 .barra .fechar { color: #ff8a7a; }
+.barra button.estreito { min-width: 30px; }
+.menu-sistema { background: #0c0f11; border: none; padding: 0; margin: 0; }
+.menu-sistema menuitem { padding: 3px 12px; min-height: 34px; color: #edeff1; }
+.menu-sistema menuitem:hover { background: #2b343b; }
+.menu-sistema separator { background: #2b343b; min-height: 1px; margin: 4px 0; }
 .titulo { font-weight: bold; }
 .relogio { font-weight: bold; padding: 0 8px; }
 .uso { font-size: 12px; color: #a9b4bc; }
@@ -69,17 +74,20 @@ APPS = [
     ("Internet", "web-browser-symbolic", "azul", ["chromium"]),
     ("Arquivos", "folder-symbolic", "laranja", ["pcmanfm"]),
     ("Terminal", "utilities-terminal-symbolic", "cinza", [TERMINAL]),
-    ("Wi-Fi", "network-wireless-symbolic", "turquesa", "wifi"),
     ("Texto", "accessories-text-editor-symbolic", "verde", ["mousepad"]),
-    ("Som", "audio-volume-high-symbolic", "roxo", "som"),
-    ("Ajustes", "preferences-system-symbolic", "cinza", "ajustes"),
-    ("Desligar", "system-shutdown-symbolic", "vermelho", "energia"),
     ("Fotos", "image-x-generic-symbolic", "laranja", ["gpicview"]),
     ("Calculadora", "accessories-calculator-symbolic", "cinza", ["galculator"]),
-    ("Tarefas", "applications-system-symbolic", "verde", ["lxtask"]),
     ("RaspOStore", "system-software-install-symbolic", "azul", "loja"),
 ]
-ICONES = {nome: (icone, cor) for nome, icone, cor, _ in APPS}
+# Apps do sistema: ficam no menu do logo (e Wi-Fi e Som também na barra), não na tela inicial
+SISTEMA = [
+    ("Wi-Fi", "network-wireless-symbolic", "turquesa", "wifi"),
+    ("Som", "audio-volume-high-symbolic", "roxo", "som"),
+    ("Tarefas", "applications-system-symbolic", "verde", ["lxtask"]),
+    ("Ajustes", "preferences-system-symbolic", "cinza", "ajustes"),
+    ("Desligar", "system-shutdown-symbolic", "vermelho", "energia"),
+]
+ICONES = {nome: (icone, cor) for nome, icone, cor, _ in APPS + SISTEMA}
 ICONES["Atualizar o raspOS"] = ICONES["Ajustes"]
 INICIO = "/var/lib/raspos/inicio.json"  # ordem e ícones retirados da tela inicial
 SEM_USO = "/var/lib/raspos/barra-sem-uso"  # existe quando o uso do sistema não deve aparecer na barra
@@ -198,7 +206,8 @@ class Barra(Gtk.Window):
         except GLib.Error as e:
             print("logo:", e, flush=True)
             casa = "go-home-symbolic"
-        caixa.pack_start(icone(casa, app.inicio, "Início"), False, False, 0)
+        self.logo = icone(casa, self.abrir_menu, "Menu do raspOS")
+        caixa.pack_start(self.logo, False, False, 0)
         self.quantas = Gtk.Label()
         conteudo = Gtk.Box(spacing=2, halign=Gtk.Align.CENTER)
         conteudo.pack_start(Gtk.Image.new_from_icon_name("view-paged-symbolic", Gtk.IconSize.LARGE_TOOLBAR),
@@ -216,7 +225,11 @@ class Barra(Gtk.Window):
         self.cpu_antes = (0, 0)
         caixa.pack_start(self.uso, False, False, 2)
         self.rede = Gtk.Image()
-        caixa.pack_start(self.rede, False, False, 4)
+        caixa.pack_start(com_classe(icone(self.rede, lambda: app.pagina("wifi"), "Wi-Fi"), "estreito"),
+                         False, False, 0)
+        caixa.pack_start(com_classe(icone(Gtk.Image.new_from_icon_name("audio-volume-high-symbolic",
+                                                                       Gtk.IconSize.MENU),
+                                          lambda: app.pagina("som"), "Som"), "estreito"), False, False, 0)
         self.relogio = com_classe(Gtk.Label(), "relogio")
         caixa.pack_start(self.relogio, False, False, 0)
         caixa.pack_start(icone("input-keyboard-symbolic", lambda: teclado("ToggleVisible"), "Teclado"),
@@ -233,6 +246,30 @@ class Barra(Gtk.Window):
         GLib.timeout_add_seconds(5, self.atualizar)
         self.atualizar_uso()
         GLib.timeout_add_seconds(2, self.atualizar_uso)
+
+    def abrir_menu(self):
+        """Menu lateral do logo: tela inicial e os apps do sistema."""
+        menu = com_classe(Gtk.Menu(), "menu-sistema")
+
+        def item(nome, icone, cor, acao):
+            m = Gtk.MenuItem()
+            linha = Gtk.Box(spacing=12)
+            linha.pack_start(desenho(icone, cor, 28), False, False, 0)
+            linha.pack_start(Gtk.Label(label=nome, xalign=0), True, True, 0)
+            m.add(linha)
+            m.connect("activate", lambda _m: acao())
+            menu.append(m)
+        item("Tela inicial", "go-home-symbolic", "azul", self.app.inicio)
+        for nome, icone, cor, alvo in SISTEMA:
+            if nome == "Desligar":
+                menu.append(Gtk.SeparatorMenuItem())
+            item(nome, icone, cor, (lambda a=alvo: self.app.pagina(a)) if isinstance(alvo, str)
+                 else (lambda a=alvo: abrir(a)))
+        menu.set_size_request(200, -1)
+        menu.show_all()
+        menu.popup_at_widget(self.logo, Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST, None)
+        teclado("Hide")
+        GLib.timeout_add(300, lambda: teclado("Hide") and False)  # o Onboard abre sozinho com o foco no menu
 
     def atualizar(self):
         self.relogio.set_text(time.strftime("%H:%M"))

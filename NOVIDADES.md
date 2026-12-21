@@ -1,5 +1,11 @@
 # Novidades
 
+## 1.6.0
+- Menu do raspOS: toque no logo, na barra, para abrir Tela inicial, Wi-Fi, Som, Tarefas, Ajustes e Desligar.
+- Os ícones de Wi-Fi e de som na barra agora abrem as telas deles com um toque.
+- A tela inicial fica só com os apps. Wi-Fi, Som, Tarefas, Ajustes e Desligar passam a ficar no menu.
+- Para voltar à tela inicial: logo > Tela inicial.
+
 ## 1.5.0
 - Casa: controle as luzes e os ventiladores dos interruptores Smart Life (Tuya) pela tela do Pi, pela rede de casa e sem depender da internet.
 - Cada cômodo mostra a luz e o ventilador. Toque no nome para escolher a velocidade. "Desligar tudo" apaga a casa inteira com um toque.

@@ -98,7 +98,7 @@ nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:clamp(20px,3vw,40px)}na
 <li><img src="overlay/usr/local/share/raspos/loja/icones/grafana.png" alt="" width="48" height="48"><span>Grafana</span></li>
 </ul><p class="nota">Alguns apps são pesados para 1 GB de memória ou pedem uma tela maior. A loja avisa antes de instalar.</p></section>
 
-<section id="dia"><div><h2>O dia a dia cabe em 480 por 320</h2><p>Navegador, arquivos, texto, fotos, som e Wi-Fi, com alvos grandes para o dedo e teclado virtual.</p></div>
+<section id="dia"><div><h2>O dia a dia cabe em 480 por 320</h2><p>Navegador, arquivos, texto, fotos, som e Wi-Fi, com alvos grandes para o dedo e teclado virtual. Os ajustes ficam no menu do logo, e a tela inicial, só com os seus apps.</p></div>
 <div class="duo"><figure><div class="tela"><img src="docs/telas/16-abertos.png" alt="Lista de apps abertos com ícone, nome e botão de fechar" style="animation:none"></div><figcaption><b>Apps abertos</b>Toque no nome para voltar ao app ou no ✕ para fechar</figcaption></figure>
 <figure><div class="tela"><img src="docs/telas/22-internet.png" alt="Navegador aberto, com uso do sistema na barra" style="animation:none"></div><figcaption><b>Barra sempre à vista</b>Processador, temperatura e memória em tempo real</figcaption></figure></div></section>
 
@@ -106,18 +106,18 @@ nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:clamp(20px,3vw,40px)}na
 <div class="duo"><figure><div class="tela"><img src="docs/telas/23-ligando.png" alt="Framboesa com parte dos gomos acesos" style="animation:none"></div><figcaption><b>Ligando</b>O progresso se baseia no tempo da última vez</figcaption></figure>
 <figure><div class="tela"><img src="docs/telas/24-encerrando.png" alt="Framboesa apagada com o texto Encerrando" style="animation:none"></div><figcaption><b>Desligando</b>O aviso fica na tela até o sistema parar</figcaption></figure></div></section>
 
-<section id="novidades"><div class="lado alto"><div><h2>O que mudou na versão 1.5.0</h2><p>Os aparelhos recebem a versão nova pela internet, sem regravar o cartão.</p>
+<section id="novidades"><div class="lado alto"><div><h2>O que mudou na versão 1.6.0</h2><p>Os aparelhos recebem a versão nova pela internet, sem regravar o cartão.</p>
 <a class="bt" href="https://github.com/brunovdl/raspOS/releases">Todas as versões</a></div>
-<ul class="lista"><li>Casa: controle as luzes e os ventiladores dos interruptores Smart Life (Tuya) pela tela do Pi, pela rede de casa e sem depender da internet.</li><li>Cada cômodo mostra a luz e o ventilador. Toque no nome para escolher a velocidade. &quot;Desligar tudo&quot; apaga a casa inteira com um toque.</li><li>A tela acompanha na hora quando alguém usa o interruptor da parede ou o app no celular.</li><li>Para ligar a sua conta, abra a Casa e siga os três passos na tela. A conexão é feita uma única vez.</li><li>A Casa abre sozinha quando o Pi liga. Para desligar isso: Ajustes &gt; Abrir a Casa ao ligar.</li></ul></div></section>
+<ul class="lista"><li>Menu do raspOS: toque no logo, na barra, para abrir Tela inicial, Wi-Fi, Som, Tarefas, Ajustes e Desligar.</li><li>Os ícones de Wi-Fi e de som na barra agora abrem as telas deles com um toque.</li><li>A tela inicial fica só com os apps. Wi-Fi, Som, Tarefas, Ajustes e Desligar passam a ficar no menu.</li><li>Para voltar à tela inicial: logo &gt; Tela inicial.</li></ul></div></section>
 
 <section id="instalar" class="pale"><div><h2>Baixe, grave no cartão e ligue</h2><p>A imagem já vem pronta: sistema, interface e RaspOStore. Feita para o Raspberry Pi 3B+ com tela de 3,5 polegadas encaixada nos pinos GPIO (chip ILI9486).</p></div>
 <div class="duo texto"><div><h3>Instalar</h3><ol class="passos"><li><a href="https://github.com/brunovdl/raspOS/releases/latest/download/raspOS.img.xz">Baixe a imagem do raspOS</a>. Não precisa descompactar.</li><li>Abra o <a href="https://www.raspberrypi.com/software/">Raspberry Pi Imager</a>, escolha o seu Raspberry Pi e, em sistema operacional, a última opção: <b>Usar imagem personalizada</b>.</li><li>Selecione o arquivo <b>raspOS.img.xz</b> e o cartão, de 8 GB ou mais. Grave sem personalizar. Tudo o que estiver no cartão é apagado.</li><li>Coloque o cartão no Pi, ligue e toque nos alvos para calibrar.</li></ol>
-<a class="bt" href="https://github.com/brunovdl/raspOS/releases/latest/download/raspOS.img.xz">Baixar o raspOS 1.5.0</a><p class="nota">A senha inicial é <b>dietpi</b>. Troque em Ajustes antes de usar em rede pública.</p></div>
+<a class="bt" href="https://github.com/brunovdl/raspOS/releases/latest/download/raspOS.img.xz">Baixar o raspOS 1.6.0</a><p class="nota">A senha inicial é <b>dietpi</b>. Troque em Ajustes antes de usar em rede pública.</p></div>
 <div><h3>Atualizar</h3><ol class="passos"><li>Conecte o aparelho à internet.</li><li>Abra <b>Ajustes</b> e toque em <b>Atualizar o raspOS</b>.</li><li>Toque em <b>Atualizar agora</b>. A interface reabre sozinha.</li></ol><p class="nota">Não precisa gravar o cartão de novo. Vale da versão 1.1.0 em diante; na 1.0.0, siga o <a href="https://github.com/brunovdl/raspOS#atualizar-um-aparelho">guia de atualização</a>.</p></div></div></section>
 
-<section class="gal" id="todas"><div><h2>Todas as telas</h2><p>Versão 1.5.0, capturada em um Raspberry Pi 3B+ real, em 480x320. Os nomes de rede e os IPs são exemplos.</p></div><div id="telas"></div></section>
+<section class="gal" id="todas"><div><h2>Todas as telas</h2><p>Versão 1.6.0, capturada em um Raspberry Pi 3B+ real, em 480x320. Os nomes de rede e os IPs são exemplos.</p></div><div id="telas"></div></section>
 <script>{
-const G=[["Início e janelas",[["01-inicio","Tela inicial"],["02-inicio2","Tela inicial, rolada"],["27-personalizar","Personalizar a tela inicial"],["28-adicionar","Trazer um ícone de volta"],["16-abertos","Apps abertos"],["19-teclado","Teclado virtual"]]],
+const G=[["Início e janelas",[["01-inicio","Tela inicial"],["31-menu","Menu do raspOS, no logo"],["27-personalizar","Personalizar a tela inicial"],["28-adicionar","Trazer um ícone de volta"],["16-abertos","Apps abertos"],["19-teclado","Teclado virtual"]]],
 ["Conexão, som e energia",[["03-wifi","Wi-Fi"],["04-wifi-senha","Senha do Wi-Fi"],["05-som","Som"],["06-energia","Desligar"]]],
 ["Ajustes",[["07-ajustes","Ajustes"],["07b","Ajustes, rolado"],["08-atualizar","Atualizar o raspOS"],["21-calibrar","Calibrar toque"],["09-girar","Girar a tela"],["10-senha","Trocar senha"],["11-sobre","Sobre"]]],
 ["Casa",[["29-casa","Casa"],["30-casa-comodo","Cômodo e velocidade do ventilador"]]],
