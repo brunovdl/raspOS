@@ -30,7 +30,8 @@ fs.rmSync(saida, { recursive: true, force: true }); fs.mkdirSync(saida + "/icone
 const cat = {}, tmp = fs.mkdtempSync(os.tmpdir() + "/loja");
 for (const l of fs.readFileSync(aqui + "/apps.txt", "utf8").split("\n")) {
   if (!l || l[0] === "#") continue;
-  const [id, icone, desc, aviso] = l.split("|"), a = cat[id] = { d: desc };
+  const [id, icone, desc, aviso, req] = l.split("|"), a = cat[id] = { d: desc };
+  if (req) { const m = /^ram=(\d+)$/.exec(req); if (!m) throw new Error(`${id}: ${req}`); a.ram = +m[1] }
   if (aviso) { a.aviso = AVISOS[aviso] ?? aviso; if (aviso[0] === "@" && !AVISOS[aviso]) throw new Error(aviso) }
   Object.assign(a, await acesso(lista[id]?.[2] ?? id, lista[id]?.[5]));
   if (!icone || icone === "si:") continue;

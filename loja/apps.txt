@@ -1,4 +1,4 @@
-# id|ícone|descrição em português|aviso (opcional)
+# id|ícone|descrição em português|aviso (opcional)|ram=MB mínimos (opcional; com menos memória a loja bloqueia a instalação)
 # ícone: nome em homarr-labs/dashboard-icons, ou si:nome em simple-icons; vazio = usa o ícone da categoria
 adguardhome|adguard-home|Bloqueia anúncios e rastreadores em todos os aparelhos da rede.|@dns
 adsbfeeder|adsb|Acompanha aviões com um receptor de rádio USB e envia os dados a sites de rastreamento.
@@ -54,15 +54,15 @@ gogs|gogs|Hospeda projetos de programação com Git.
 grafana|grafana|Cria painéis e gráficos com seus dados.
 gzdoom||Motor moderno para jogar Doom.|@tela
 haproxy|haproxy|Distribui acessos entre vários servidores.
-homeassistant|home-assistant|Central para automatizar e controlar a casa.|@pesado
+homeassistant|home-assistant|Central para automatizar e controlar a casa.||ram=2048
 homebox|homebox|Inventário das coisas da casa.
 homebridge|homebridge|Faz aparelhos comuns funcionarem com o app Casa, da Apple.
 homer|homer|Página inicial com atalhos para seus serviços.
 htpcmanager||Controla sua central de mídia de qualquer lugar.
 i2c||Ativa sensores e placas que usam I2C.
 icecast|icecast|Transmite uma rádio pela rede.
-immich|immich|Guarda e organiza fotos e vídeos do celular.|@pesado
-immichml|immich|Reconhecimento de rostos e busca inteligente para o Immich.|@pesado
+immich|immich|Guarda e organiza fotos e vídeos do celular.||ram=4096
+immichml|immich|Reconhecimento de rostos e busca inteligente para o Immich.||ram=4096
 influxdb|influxdb|Banco de dados para medições ao longo do tempo.
 jackett|jackett|Liga aplicativos de download a vários buscadores de torrents.
 javajdk|java|Ferramentas para programar em Java.
@@ -95,7 +95,7 @@ mediawiki|mediawiki|Cria uma wiki, como a Wikipédia.
 medusa|medusa|Acompanha séries e baixa novos episódios.
 microblogpub||Blog pessoal ligado a redes como o Mastodon.|@terminal
 microk8s|kubernetes|Kubernetes simples de instalar.|@pesado
-mineos|minecraft|Gerencia servidores de Minecraft pelo navegador.|@pesado
+mineos|minecraft|Gerencia servidores de Minecraft pelo navegador.||ram=2048
 minio|minio|Armazenamento de arquivos compatível com Amazon S3.
 mjpgstreamer||Transmite a imagem de uma câmera pela rede.
 moonlightcli||Joga no Raspberry os jogos que rodam no seu PC. Usado pelo Terminal.
@@ -128,7 +128,7 @@ opensshserver||Acesso remoto por SSH, em versão completa.|Substitui o Dropbear,
 opentyrian||Jogo clássico de nave.|@tela
 openvpn|openvpn|Servidor de VPN clássico.
 paperlessngx|paperless-ngx|Digitaliza, organiza e busca documentos.|@pesado
-papermc|minecraft|Servidor rápido de Minecraft com plugins.|@pesado
+papermc|minecraft|Servidor rápido de Minecraft com plugins.||ram=2048
 php|php|Linguagem usada por muitos sites.
 phpbb|si:phpbb|Cria um fórum de discussões.
 phpmyadmin|phpmyadmin|Gerencia bancos MariaDB pelo navegador.

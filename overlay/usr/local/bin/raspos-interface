@@ -773,8 +773,30 @@ DE_FABRICA = {"chromium", "x11", "alsa"}
 DEPENDENCIAS = {"webserver": "servidor de sites", "browser": "navegador", "desktop": "área de trabalho"}
 
 
+def memoria_da_placa():
+    """Memória da placa em MB (954 MB visíveis = placa de 1 GB)."""
+    with open("/proc/meminfo") as f:
+        mb = int(f.readline().split()[1]) // 1024
+    return 1 << max(mb - 1, 1).bit_length()
+
+
+def tamanho(mb):
+    return f"{mb // 1024} GB" if mb >= 1024 else f"{mb} MB"
+
+
+def incompativel(e, fora, placa):
+    """Motivo de o app não poder ser instalado neste aparelho, ou None."""
+    if fora:
+        return "Não roda no processador deste Raspberry Pi: o DietPi não oferece este app para ele."
+    if e.get("ram", 0) > placa:
+        return (f"Precisa de pelo menos {tamanho(e['ram'])} de memória, e este Raspberry Pi tem {tamanho(placa)}. "
+                "A memória extra dos Ajustes não basta: ela é lenta demais para isso.")
+    return None
+
+
 def ler_catalogo():
     """Catálogo do DietPi instalado no aparelho, com textos e ícones em português do raspOS."""
+    placa = memoria_da_placa()
     with open(f"{LOJA}/catalogo.json", encoding="utf-8") as f:
         extra = json.load(f)
     categoria, interativos, atual = {}, set(), ""
@@ -801,7 +823,7 @@ def ler_catalogo():
         apps.append({"id": i, "nome": c[2], "desc": e.get("d", c[3]), "aviso": e.get("aviso"), "url": e.get("url"),
                      "usuario": e.get("usuario"), "senha": e.get("senha"),
                      "icone": e.get("icone"), "cat": cat if cat in CATEGORIAS else 22,
-                     "instalado": c[1] == "2" or i in DE_FABRICA, "fora": bool(fora),
+                     "instalado": c[1] == "2" or i in DE_FABRICA, "fora": incompativel(e, fora, placa),
                      "fixo": i in DE_FABRICA or i in ("dropbear", "dietpiramlog"),
                      "deps": [DEPENDENCIAS.get(d, d) for d in c[4].split(",") if d],
                      "interativo": i in interativos})
@@ -964,7 +986,7 @@ class Loja(Pagina):
         return b
 
     def linha_app(self, a, voltar):
-        fim = "Instalado" if a["instalado"] else "Indisponível" if a["fora"] else ""
+        fim = "Instalado" if a["instalado"] else "Incompatível" if a["fora"] else ""
         return self.linha(self.icone(a, 40), a["nome"], a["desc"], fim,
                           lambda: (teclado("Hide"), self.detalhe(a, voltar)))
 
@@ -1012,7 +1034,7 @@ class Loja(Pagina):
 
         def voltar():
             eu(guardada[0])
-        for a in self.apps:
+        for a in sorted(self.apps, key=lambda a: bool(a["fora"]) and not a["instalado"]):  # incompatíveis no fim
             if filtro(a):
                 linha = self.linha_app(a, voltar)
                 linha.connect("pressed", lambda _b: guardada.__setitem__(0, rola.get_value()))
@@ -1039,7 +1061,9 @@ class Loja(Pagina):
         if a["instalado"]:
             self.detalhe_instalado(a, voltar)
         elif a["fora"]:
-            self.por(rotulo("O DietPi não oferece este app para este modelo de Raspberry Pi.", "aviso"))
+            self.por(com_classe(Gtk.Label(label="Incompatível com este aparelho", xalign=0), "titulo"),
+                     rotulo(a["fora"], "aviso"),
+                     com_classe(Gtk.Button(label="Instalar", sensitive=False), "acao"))
         else:
             if a["interativo"]:
                 self.por(rotulo("Este app faz perguntas durante a instalação, que abre no Terminal.", "aviso"),

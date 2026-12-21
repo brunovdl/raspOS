@@ -1,5 +1,9 @@
 # Novidades
 
+## 1.7.1
+- RaspOStore: apps que não funcionam neste aparelho aparecem como "Incompatível", com o motivo, e não podem ser instalados. Vale para os que o processador não roda e para os que precisam de mais memória que a da placa, como o Home Assistant (2 GB) e o Immich (4 GB).
+- Nas listas da loja, os apps incompatíveis ficam no fim.
+
 ## 1.7.0
 - RaspOStore: a instalação de um app mostra uma barra de progresso animada, com a etapa, a porcentagem e o tempo.
 - Atualizar o raspOS mostra a mesma barra, com a porcentagem real do download. Ela aparece a partir da próxima atualização.
