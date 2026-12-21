@@ -15,5 +15,6 @@
   <applications>
     <application type="normal"><decor>no</decor><maximized>yes</maximized><focus>yes</focus></application>
     <application type="dialog"><decor>no</decor><position force="yes"><x>center</x><y>center</y></position></application>
+    <application role="lume-painel"><decor>no</decor><maximized>no</maximized><focus>yes</focus><layer>above</layer><skip_taskbar>yes</skip_taskbar><position force="yes"><x>0</x><y>0</y></position></application>
   </applications>
 </openbox_config>

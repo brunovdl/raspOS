@@ -1,5 +1,17 @@
 # Novidades
 
+## 1.8.0
+- Lume, o assistente do raspOS: um personagem que mora na barra, ao lado do logo. Toque no rosto dele para conversar, em português, sobre o Pi, a casa, o tempo ou qualquer assunto.
+- O rosto do Lume muda conforme o que ele está fazendo: pensando, feliz, preocupado ou dormindo.
+- O Lume roda comandos no terminal como root, vê temperatura, memória e discos, conta a previsão, acende e apaga as luzes e os ventiladores da Casa e pesquisa na Wikipédia.
+- Ele fica de olho no Pi e abre a conversa sozinho quando algo dá errado, como calor, disco cheio ou SSD desconectado.
+- Comandos que não têm volta, como apagar arquivos ou formatar, pedem a sua confirmação na tela. Dá para desligar isso nos ajustes do Lume.
+- A IA roda no próprio Pi, sem nuvem. Perguntas simples saem na hora; conversas levam de 30 segundos a 1 minuto e meio.
+- A memória, o diário e os artigos que o Lume aprende ficam no SSD (/mnt/armazenamento), quando houver um.
+- Para ligar o motor de IA, rode uma vez: sudo raspos-lume instalar. Ele baixa o modelo e compila o motor, o que leva algumas horas no Pi 3B+.
+- Tempo: novo app com a previsão de agora, das próximas horas e dos próximos dias. A temperatura aparece na barra, com um ícone do clima.
+- O local da previsão vem da rede, ou você escolhe uma cidade em Tempo > Local.
+
 ## 1.7.1
 - RaspOStore: apps que não funcionam neste aparelho aparecem como "Incompatível", com o motivo, e não podem ser instalados. Vale para os que o processador não roda e para os que precisam de mais memória que a da placa, como o Home Assistant (2 GB) e o Immich (4 GB).
 - Nas listas da loja, os apps incompatíveis ficam no fim.

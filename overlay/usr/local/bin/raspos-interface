@@ -9,6 +9,7 @@ import threading
 import time
 import unicodedata
 import urllib.error
+import urllib.parse
 import urllib.request
 
 import gi
@@ -62,6 +63,22 @@ progressbar.progresso progress { min-height: 14px; border-radius: 7px; border: n
   animation: brilho 1.2s linear infinite; }
 @keyframes brilho { from { background-position: 0 0; } to { background-position: 60px 0; } }
 .casa-off { color: #8b969e; }
+.temp-grande { font-size: 34px; font-weight: bold; }
+.clima-sol { color: #ffc94a; } .clima-nuvem { color: #c9d3da; } .clima-chuva { color: #6fb2ff; } .clima-tempestade { color: #b68cff; }
+.chuva { color: #6fb2ff; }
+.bolha-voce { background: #2f6fce; color: #ffffff; border-radius: 10px; padding: 2px 7px; margin-left: 50px; }
+.bolha-lume { background: #2a2140; color: #edeff1; border-radius: 10px; padding: 2px 7px; margin-right: 50px; }
+.painel-lume { background: #171221; border-bottom: 2px solid #ffc24a; }
+.painel-lume label, .painel-lume entry, .painel-lume button { font-size: 11px; }
+.painel-lume .titulo { font-size: 12px; }
+.painel-lume .pequeno { font-size: 10px; }
+.topo-lume { padding: 1px 4px; background: #221a33; }
+.painel-lume .mini { padding: 1px 5px; min-height: 18px; min-width: 18px; border-radius: 6px; }
+.painel-lume .campo-lume { min-height: 20px; padding: 0 6px; }
+.painel-lume .acao { padding: 3px 8px; min-height: 18px; border-radius: 7px; }
+.barra .avatar-lume { min-width: 40px; }
+.lume-acao { font-family: monospace; font-size: 10px; color: #9fb3a6; background: #0c0f11; border-radius: 6px; padding: 2px 6px; }
+.barra .temp-barra { font-weight: bold; padding-left: 2px; }
 .linha, .acao { background: #222a30; color: #edeff1; border: none; box-shadow: none; border-radius: 10px; padding: 8px 12px; min-height: 30px; }
 .linha:active, .acao:active { background: #35414a; }
 .principal { background: #2f6fce; }
@@ -77,6 +94,7 @@ TERMINAL = "lxterminal"
 # (nome, ícone, cor, comando ou nome de página)
 APPS = [
     ("Casa", "raspos-casa-symbolic", "laranja", "casa"),
+    ("Tempo", "weather-few-clouds-symbolic", "azul", "tempo"),
     ("Internet", "web-browser-symbolic", "azul", ["chromium"]),
     ("Arquivos", "folder-symbolic", "laranja", ["pcmanfm"]),
     ("Terminal", "utilities-terminal-symbolic", "cinza", [TERMINAL]),
@@ -265,6 +283,10 @@ class Barra(Gtk.Window):
             casa = "go-home-symbolic"
         self.logo = icone(casa, self.abrir_menu, "Menu do raspOS")
         caixa.pack_start(self.logo, False, False, 0)
+        self.rosto = Gtk.Image.new_from_pixbuf(avatar("normal", 30))
+        self.lume_botao = com_classe(icone(self.rosto, self.alternar_lume, "Lume"), "avatar-lume")
+        caixa.pack_start(self.lume_botao, False, False, 0)
+        self.painel, self.lume_visto = None, None
         self.quantas = Gtk.Label()
         conteudo = Gtk.Box(spacing=2, halign=Gtk.Align.CENTER)
         conteudo.pack_start(Gtk.Image.new_from_icon_name("view-paged-symbolic", Gtk.IconSize.LARGE_TOOLBAR),
@@ -281,6 +303,13 @@ class Barra(Gtk.Window):
         self.uso = icone(conteudo, lambda: abrir(["lxtask"]), "Uso do sistema")
         self.cpu_antes = (0, 0)
         caixa.pack_start(self.uso, False, False, 2)
+        tempo = Gtk.Box(spacing=2, valign=Gtk.Align.CENTER)
+        self.tempo_icone = Gtk.Image.new_from_icon_name("weather-few-clouds-symbolic", Gtk.IconSize.MENU)
+        self.tempo_texto = com_classe(Gtk.Label(label="--°"), "temp-barra")
+        tempo.pack_start(self.tempo_icone, False, False, 0)
+        tempo.pack_start(self.tempo_texto, False, False, 0)
+        self.tempo = com_classe(icone(tempo, lambda: app.pagina("tempo"), "Tempo"), "estreito")
+        caixa.pack_start(self.tempo, False, False, 4)
         self.rede = Gtk.Image()
         caixa.pack_start(com_classe(icone(self.rede, lambda: app.pagina("wifi"), "Wi-Fi"), "estreito"),
                          False, False, 0)
@@ -303,6 +332,63 @@ class Barra(Gtk.Window):
         GLib.timeout_add_seconds(5, self.atualizar)
         self.atualizar_uso()
         GLib.timeout_add_seconds(2, self.atualizar_uso)
+        d = ler_json(TEMPO_CACHE)
+        if d:
+            self.mostrar_tempo(d)
+        GLib.timeout_add_seconds(5, lambda: self.buscar_tempo() and False)
+        GLib.timeout_add_seconds(TEMPO_A_CADA, self.buscar_tempo)
+        GLib.timeout_add_seconds(2, self.vigiar_lume)
+
+    # Lume
+    def alternar_lume(self):
+        if self.painel:
+            self.painel.destroy()
+        else:
+            self.abrir_lume()
+
+    def abrir_lume(self):
+        if not self.painel:
+            self.painel = Lume()
+            self.painel.connect("destroy", lambda _w: setattr(self, "painel", None))
+        self.painel.show_all()
+        self.painel.present()
+
+    def vigiar_lume(self):
+        """A cada 2 s: troca a expressão do avatar e abre o chat quando o Lume fala ou pede confirmação."""
+        def mostrar(e):
+            if e is not None:
+                novas = [m for m in e["mensagens"] if m["de"] == "lume"]
+                if novas:
+                    self.lume_ultima = novas[-1]
+                e["todas"] = [self.lume_ultima] if getattr(self, "lume_ultima", None) else []
+                primeira = self.lume_visto is None
+                self.lume_visto = max([m["id"] for m in e["mensagens"]] + [self.lume_visto or 0])
+                pendente = (e.get("pendente") or {}).get("id")
+                pediu = pendente and pendente != getattr(self, "lume_pendente", None)
+                self.lume_pendente = pendente
+                if not primeira and (novas or pediu) and not self.painel:
+                    self.abrir_lume()
+            self.rosto.set_from_pixbuf(avatar(expressao_lume(e), 30))
+        em_segundo_plano(lambda: lume(f"/estado?desde={self.lume_visto or 0}", limite=3), mostrar)
+        return True
+
+    def buscar_tempo(self):
+        def pegar():
+            try:
+                return buscar_previsao()
+            except Exception as e:  # noqa: BLE001 — sem internet: fica a última previsão
+                print("tempo:", e, flush=True)
+                return None
+        em_segundo_plano(pegar, lambda d: d and self.mostrar_tempo(d))
+        return True
+
+    def mostrar_tempo(self, d):
+        agora = d["current"]
+        texto, icone, _ = clima(agora["weather_code"], agora.get("is_day", 1))
+        self.tempo_icone.set_from_icon_name(icone, Gtk.IconSize.MENU)
+        velha = time.time() - d.get("quando", 0) > 3 * 3600
+        self.tempo_texto.set_text("--°" if velha else f"{round(agora['temperature_2m'])}°")
+        self.tempo.get_accessible().set_name(f"Tempo: {texto}")
 
     def abrir_menu(self):
         """Menu lateral do logo: tela inicial e os apps do sistema."""
@@ -1414,7 +1500,523 @@ class Casa(Pagina):
         self.conectar((r or {}).get("texto", "O serviço da Casa não respondeu."))
 
 
-PAGINAS = {"casa": Casa, "icones": Icones, "loja": Loja, "atualizar": Atualizar, "wifi": Wifi, "som": Som, "ajustes": Ajustes, "energia": Energia}
+TEMPO_CONFIG = "/var/lib/raspos/tempo.json"  # local escolhido: {"modo": "rede"|"manual", "nome", "lat", "lon"}
+TEMPO_CACHE = "/var/lib/raspos/tempo-previsao.json"  # última previsão, para a barra já abrir com ela
+TEMPO_A_CADA = 30 * 60  # segundos entre consultas
+# Código WMO do Open-Meteo -> (descrição, ícone de dia, ícone de noite, cor)
+CLIMA = {}
+for codigos, texto, dia, noite, cor in [
+        ((0,), "Céu limpo", "weather-clear", "weather-clear-night", "sol"),
+        ((1,), "Quase sem nuvens", "weather-few-clouds", "weather-few-clouds-night", "sol"),
+        ((2,), "Parcialmente nublado", "weather-few-clouds", "weather-few-clouds-night", "nuvem"),
+        ((3,), "Nublado", "weather-overcast", "weather-overcast", "nuvem"),
+        ((45, 48), "Neblina", "weather-fog", "weather-fog", "nuvem"),
+        ((51, 53, 55, 56, 57), "Garoa", "weather-showers-scattered", "weather-showers-scattered", "chuva"),
+        ((61,), "Chuva fraca", "weather-showers-scattered", "weather-showers-scattered", "chuva"),
+        ((63, 66), "Chuva", "weather-showers", "weather-showers", "chuva"),
+        ((65, 67), "Chuva forte", "weather-showers", "weather-showers", "chuva"),
+        ((71, 73, 75, 77, 85, 86), "Neve", "weather-snow", "weather-snow", "nuvem"),
+        ((80, 81), "Pancadas de chuva", "weather-showers-scattered", "weather-showers-scattered", "chuva"),
+        ((82,), "Pancadas fortes", "weather-showers", "weather-showers", "chuva"),
+        ((95,), "Trovoada", "weather-storm", "weather-storm", "tempestade"),
+        ((96, 99), "Trovoada com granizo", "weather-storm", "weather-storm", "tempestade")]:
+    for c in codigos:
+        CLIMA[c] = (texto, dia, noite, cor)
+DIAS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
+
+
+def clima(codigo, dia=True):
+    texto, d, n, cor = CLIMA.get(codigo, ("Sem dados", "weather-severe-alert", "weather-severe-alert", "nuvem"))
+    return texto, f"{d if dia else n}-symbolic", cor
+
+
+def baixar_json(url, limite=15):
+    r = urllib.request.Request(url, headers={"User-Agent": "raspOS"})
+    with urllib.request.urlopen(r, timeout=limite) as f:
+        return json.load(f)
+
+
+def ler_json(caminho, padrao=None):
+    try:
+        with open(caminho, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return padrao
+
+
+def gravar_json(caminho, dados):
+    with open(caminho + ".novo", "w", encoding="utf-8") as f:
+        json.dump(dados, f, ensure_ascii=False)
+    os.replace(caminho + ".novo", caminho)
+
+
+def local_pela_rede():
+    """Cidade aproximada pelo endereço da internet (dois serviços, se um falhar)."""
+    for url, ler in (("https://ipwho.is/?lang=pt-BR", lambda d: d.get("success") and (d["city"], d["region"], d["latitude"], d["longitude"])),
+                     ("https://get.geojs.io/v1/ip/geo.json", lambda d: (d.get("city"), d.get("region"), float(d["latitude"]), float(d["longitude"])))):
+        try:
+            cidade, regiao, lat, lon = ler(baixar_json(url, 8)) or (None,) * 4
+            if lat is not None:
+                return {"nome": ", ".join(x for x in (cidade, regiao) if x) or "Local da rede", "lat": lat, "lon": lon}
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            print("local pela rede:", url, e, flush=True)
+    raise OSError("não foi possível descobrir o local pela rede")
+
+
+def local_tempo():
+    c = ler_json(TEMPO_CONFIG, {"modo": "rede"})
+    if c.get("modo") == "manual" and "lat" in c:
+        return c
+    if c.get("lat") is not None and time.time() - c.get("quando", 0) < 6 * 3600:
+        return c  # o local pela rede vale por 6 horas
+    novo = dict(local_pela_rede(), modo="rede", quando=time.time())
+    gravar_json(TEMPO_CONFIG, novo)
+    return novo
+
+
+def buscar_cidades(nome):
+    d = baixar_json("https://geocoding-api.open-meteo.com/v1/search?count=8&language=pt&format=json&name="
+                    + urllib.parse.quote(nome))
+    return [{"nome": ", ".join(x for x in (r["name"], r.get("admin1"), r.get("country")) if x),
+             "lat": r["latitude"], "lon": r["longitude"]} for r in d.get("results", [])]
+
+
+def buscar_previsao():
+    """Previsão do Open-Meteo (sem conta nem chave) para o local escolhido; guarda uma cópia."""
+    l = local_tempo()
+    d = baixar_json(f"https://api.open-meteo.com/v1/forecast?latitude={l['lat']:.4f}&longitude={l['lon']:.4f}"
+                    "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day"
+                    "&hourly=temperature_2m,weather_code,precipitation_probability,is_day"
+                    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+                    "&timezone=auto&forecast_days=6")
+    d["local"], d["quando"] = l, time.time()
+    gravar_json(TEMPO_CACHE, d)
+    return d
+
+
+class Tempo(Pagina):
+    """Previsão do tempo: agora, próximas horas e próximos dias."""
+
+    def __init__(self):
+        super().__init__("Tempo")
+        self.viva = True
+        self.connect("destroy", lambda _w: (setattr(self, "viva", False), teclado("Hide")))
+        d = ler_json(TEMPO_CACHE)
+        if d:
+            self.mostrar(d)
+        else:
+            self.por(rotulo("Buscando a previsão…", "fraco"))
+        self.atualizar()
+
+    def atualizar(self):
+        def fim(r):
+            if not self.viva:
+                return
+            if isinstance(r, Exception):
+                if not ler_json(TEMPO_CACHE):
+                    self.limpar()
+                    self.por(rotulo(f"Não foi possível buscar a previsão: {r}", "aviso"),
+                             botao("Tentar de novo", self.atualizar, "acao"),
+                             botao("Escolher o local", self.local, "acao"))
+                return
+            self.mostrar(r)
+            APP.barra.mostrar_tempo(r)
+
+        def pegar():
+            try:
+                return buscar_previsao()
+            except Exception as e:  # noqa: BLE001 — sem internet, serviço fora, local não achado
+                return e
+        em_segundo_plano(pegar, fim)
+
+    def mostrar(self, d):
+        self.limpar()
+        agora = d["current"]
+        texto, icone, cor = clima(agora["weather_code"], agora.get("is_day", 1))
+        topo = Gtk.Box(spacing=12)
+        img = com_classe(Gtk.Image.new_from_icon_name(icone, Gtk.IconSize.DIALOG), "clima-" + cor)
+        img.set_pixel_size(64)
+        topo.pack_start(img, False, False, 0)
+        textos = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
+        linha = Gtk.Box(spacing=10)
+        linha.pack_start(com_classe(Gtk.Label(label=f"{round(agora['temperature_2m'])}°"), "temp-grande"), False, False, 0)
+        linha.pack_start(com_classe(Gtk.Label(label=texto, xalign=0, valign=Gtk.Align.CENTER, wrap=True), "titulo"),
+                         False, False, 0)
+        textos.pack_start(linha, False, False, 0)
+        textos.pack_start(com_classe(Gtk.Label(
+            label=f"Sensação {round(agora['apparent_temperature'])}° · Umidade {agora['relative_humidity_2m']}% · "
+                  f"Vento {round(agora['wind_speed_10m'])} km/h", xalign=0, wrap=True), "fraco", "pequeno"), False, False, 0)
+        topo.pack_start(textos, True, True, 0)
+        self.por(topo)
+
+        # Próximas horas
+        h = d["hourly"]
+        inicio = next((i for i, t in enumerate(h["time"]) if t[:13] >= agora["time"][:13]), 0)
+        horas = Gtk.Box(spacing=4, homogeneous=True)
+        for i in range(inicio + 1, min(inicio + 9, len(h["time"]))):
+            col = com_classe(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2), "cartao")
+            _, ic, c = clima(h["weather_code"][i], h["is_day"][i])
+            col.pack_start(com_classe(Gtk.Label(label=h["time"][i][11:13] + "h"), "fraco", "pequeno"), False, False, 0)
+            col.pack_start(com_classe(Gtk.Image.new_from_icon_name(ic, Gtk.IconSize.LARGE_TOOLBAR), "clima-" + c),
+                           False, False, 0)
+            col.pack_start(Gtk.Label(label=f"{round(h['temperature_2m'][i])}°"), False, False, 0)
+            chuva = h["precipitation_probability"][i] or 0
+            col.pack_start(com_classe(Gtk.Label(label=f"{chuva}%" if chuva >= 10 else " "), "chuva", "pequeno"),
+                           False, False, 0)
+            horas.pack_start(col, True, True, 0)
+        self.por(horas)
+
+        # Próximos dias
+        dd = d["daily"]
+        hoje = time.strftime("%Y-%m-%d")
+        for i, dia in enumerate(dd["time"]):
+            if dia < hoje:
+                continue
+            t, ic, c = clima(dd["weather_code"][i])
+            nome = "Hoje" if dia == hoje else "Amanhã" if i and dd["time"][i - 1] == hoje else \
+                DIAS[time.strptime(dia, "%Y-%m-%d").tm_wday] + " " + dia[8:10]
+            l = com_classe(Gtk.Box(spacing=8), "cartao")
+            l.pack_start(com_classe(Gtk.Label(label=nome, xalign=0, width_chars=7), "titulo"), False, False, 0)
+            l.pack_start(com_classe(Gtk.Image.new_from_icon_name(ic, Gtk.IconSize.LARGE_TOOLBAR), "clima-" + c),
+                         False, False, 0)
+            l.pack_start(Gtk.Label(label=t, xalign=0, ellipsize=Pango.EllipsizeMode.END), True, True, 0)
+            chuva = dd["precipitation_probability_max"][i] or 0
+            if chuva >= 10:
+                l.pack_start(com_classe(Gtk.Label(label=f"{chuva}%"), "chuva", "pequeno"), False, False, 0)
+            l.pack_start(Gtk.Label(label=f"{round(dd['temperature_2m_min'][i])}° / {round(dd['temperature_2m_max'][i])}°",
+                                   width_chars=9, xalign=1), False, False, 0)
+            self.por(l)
+
+        loc = d.get("local", {})
+        modo = "pela rede" if loc.get("modo") == "rede" else "escolhido"
+        rodape = Gtk.Box(spacing=8)
+        rodape.pack_start(com_classe(Gtk.Label(
+            label=f"{loc.get('nome', '?')} ({modo}) · atualizado às {time.strftime('%H:%M', time.localtime(d['quando']))}",
+            xalign=0, ellipsize=Pango.EllipsizeMode.END), "fraco", "pequeno"), True, True, 0)
+        rodape.pack_start(botao("Mudar local", self.local, "acao"), False, False, 0)
+        self.por(rodape)
+
+    def local(self, aviso=None):
+        """Escolher o local: pela rede (automático) ou uma cidade."""
+        self.limpar()
+        c = ler_json(TEMPO_CONFIG, {"modo": "rede"})
+        if aviso:
+            self.por(rotulo(aviso, "aviso"))
+        self.por(rotulo("Local da previsão", "titulo"))
+        pela_rede = botao("Descobrir pela rede (automático)", self.usar_rede, "acao")
+        if c.get("modo") != "manual":
+            com_classe(pela_rede, "principal")
+        self.por(pela_rede)
+        if c.get("nome"):
+            self.por(rotulo(f"Em uso: {c['nome']}" + (" (pela rede)" if c.get("modo") != "manual" else ""),
+                            "fraco", "pequeno"))
+        self.por(rotulo("Ou procure uma cidade:", "fraco"))
+        campo = Gtk.SearchEntry(placeholder_text="Nome da cidade")
+        lista = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+
+        def procurar(*_a):
+            nome = campo.get_text().strip()
+            if len(nome) < 2:
+                return
+            teclado("Hide")
+            for w in lista.get_children():
+                w.destroy()
+            lista.pack_start(rotulo("Procurando…", "fraco"), False, False, 0)
+            lista.show_all()
+
+            def fim(r):
+                if not self.viva:
+                    return
+                for w in lista.get_children():
+                    w.destroy()
+                if isinstance(r, Exception):
+                    lista.pack_start(rotulo(f"Não foi possível procurar: {r}", "aviso"), False, False, 0)
+                for cidade in ([] if isinstance(r, Exception) else r):
+                    lista.pack_start(botao(cidade["nome"], lambda c=cidade: self.usar_cidade(c), "linha"), False, False, 0)
+                if r == []:
+                    lista.pack_start(rotulo("Nenhuma cidade encontrada", "fraco"), False, False, 0)
+                lista.show_all()
+
+            def pegar():
+                try:
+                    return buscar_cidades(nome)
+                except Exception as e:  # noqa: BLE001
+                    return e
+            em_segundo_plano(pegar, fim)
+        campo.connect("activate", procurar)
+        campo.connect("button-press-event", lambda *_a: teclado("Show"))
+        linha = Gtk.Box(spacing=6)
+        linha.pack_start(campo, True, True, 0)
+        linha.pack_start(botao("Procurar", procurar, "acao"), False, False, 0)
+        self.por(linha, lista, botao("Voltar", self.voltar, "acao"))
+
+    def voltar(self):
+        teclado("Hide")
+        d = ler_json(TEMPO_CACHE)
+        if d:
+            self.mostrar(d)
+        else:
+            self.limpar()
+            self.por(rotulo("Buscando a previsão…", "fraco"))
+        self.atualizar()
+
+    def usar_rede(self):
+        gravar_json(TEMPO_CONFIG, {"modo": "rede"})
+        self.limpar()
+        self.por(rotulo("Descobrindo o local pela rede…", "fraco"))
+        self.atualizar()
+
+    def usar_cidade(self, cidade):
+        gravar_json(TEMPO_CONFIG, dict(cidade, modo="manual"))
+        self.limpar()
+        self.por(rotulo(f"Buscando a previsão de {cidade['nome']}…", "fraco"))
+        self.atualizar()
+
+
+LUME_URL = "http://127.0.0.1:8140"
+
+
+def lume(caminho, dados=None, limite=10):
+    """Fala com o serviço raspos-lume. Devolve o JSON da resposta ou None."""
+    req = urllib.request.Request(LUME_URL + caminho, headers={"Content-Type": "application/json"},
+                                 data=None if dados is None else json.dumps(dados).encode())
+    try:
+        with urllib.request.urlopen(req, timeout=limite) as r:
+            return json.load(r)
+    except (OSError, ValueError):
+        return None
+
+
+AVATAR = "/usr/local/share/raspos/lume"
+_avatares = {}
+
+
+def avatar(expressao, lado):
+    """Imagem do Lume: normal, pensando, feliz, preocupado ou dormindo."""
+    chave = (expressao, lado)
+    if chave not in _avatares:
+        try:
+            _avatares[chave] = GdkPixbuf.Pixbuf.new_from_file_at_size(f"{AVATAR}/{expressao}.svg", lado, lado)
+        except GLib.Error as e:
+            print("avatar:", e, flush=True)
+            _avatares[chave] = None
+    return _avatares[chave]
+
+
+def expressao_lume(e):
+    """Expressão do avatar conforme o que o Lume está fazendo."""
+    if e is None:
+        return "dormindo"
+    if e.get("pendente"):
+        return "preocupado"
+    if e.get("ocupado"):
+        return "pensando"
+    ultima = next((m for m in reversed(e.get("todas", [])) if m["de"] == "lume"), None)
+    if ultima and time.time() - ultima.get("quando", 0) < (90 if ultima.get("aviso") else 10):
+        return "preocupado" if ultima.get("aviso") else "feliz"
+    hora = time.localtime().tm_hour
+    if e.get("motor") == "parado" and (hora >= 23 or hora < 7):
+        return "dormindo"
+    return "normal"
+
+
+class Lume(Pagina):
+    """Chat flutuante do Lume, o cérebro do raspOS: abre por cima de qualquer app, pelo avatar da barra."""
+
+    TECLADO = 140  # altura do teclado da tela
+
+    def __init__(self):
+        super().__init__("Lume")
+        self.viva, self.ultimo, self.pendente_id, self.estado = True, 0, None, {}
+        self.set_role("lume-painel")
+        self.set_type_hint(Gdk.WindowTypeHint.UTILITY)
+        self.set_decorated(False)
+        self.set_keep_above(True)
+        self.set_skip_taskbar_hint(True)
+        self.set_skip_pager_hint(True)
+        com_classe(self, "painel-lume")
+        self.caixa.set_spacing(3)
+        self.caixa.set_property("margin", 4)
+        tela = Gdk.Screen.get_default()
+        self.largura, self.ALTO = tela.get_width(), tela.get_height() - BARRA  # tela cheia, abaixo da barra
+        self.BAIXO = self.ALTO - self.TECLADO
+        self.set_size_request(self.largura, self.BAIXO)
+        self.resize(self.largura, self.ALTO)
+        self.move(0, BARRA)
+        self.connect("destroy", lambda _w: (setattr(self, "viva", False), teclado("Hide")))
+        # Cabeçalho com o avatar; conversa rolável; confirmação e campo de texto embaixo
+        self.remove(self.rolagem)
+        tudo = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        topo = com_classe(Gtk.Box(spacing=6), "topo-lume")
+        self.rosto = Gtk.Image.new_from_pixbuf(avatar("normal", 18))
+        topo.pack_start(self.rosto, False, False, 0)
+        nomes = Gtk.Box(spacing=6, valign=Gtk.Align.CENTER)
+        nomes.pack_start(com_classe(Gtk.Label(label="Lume", xalign=0), "titulo"), False, False, 0)
+        self.situacao = com_classe(Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END), "fraco", "pequeno")
+        nomes.pack_start(self.situacao, True, True, 0)
+        topo.pack_start(nomes, True, True, 0)
+        fechar = com_classe(Gtk.Button(), "acao", "mini")
+        fechar.add(Gtk.Image.new_from_icon_name("window-close-symbolic", Gtk.IconSize.MENU))
+        fechar.connect("clicked", lambda _b: self.destroy())
+        topo.pack_start(fechar, False, False, 0)
+        tudo.pack_start(topo, False, False, 0)
+        tudo.pack_start(self.rolagem, True, True, 0)
+        self.rodape = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, margin=3)
+        self.confirmacao = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        linha = Gtk.Box(spacing=6)
+        self.campo = Gtk.Entry(placeholder_text="Fale com o Lume")
+        self.campo.connect("activate", lambda _e: self.enviar())
+        self.campo.connect("button-press-event", lambda *_a: teclado("Show"))
+        def botao_icone(icone, acao, *classes):
+            b = com_classe(Gtk.Button(), *classes)
+            b.add(Gtk.Image.new_from_icon_name(icone, Gtk.IconSize.MENU))
+            b.connect("clicked", lambda _b: acao())
+            return b
+        linha.pack_start(botao_icone("preferences-system-symbolic", self.ajustes, "acao", "mini"), False, False, 0)
+        linha.pack_start(com_classe(self.campo, "campo-lume"), True, True, 0)
+        linha.pack_start(botao_icone("go-next-symbolic", self.enviar, "acao", "principal", "mini"), False, False, 0)
+        self.campo.connect("focus-in-event", lambda *_a: self.compacto(True))
+        for w in (self.confirmacao, linha):
+            self.rodape.pack_start(w, False, False, 0)
+        tudo.pack_start(self.rodape, False, False, 0)
+        self.add(tudo)
+        self.conversa()
+        em_segundo_plano(lambda: lume("/acordar", {}), lambda _r: None)  # o motor acorda enquanto você escreve
+        GLib.timeout_add(1000, self.olhar)
+        self.olhar()
+
+    # Telas
+    def conversa(self):
+        self.ultimo = 0
+        self.limpar()
+        self.rodape.show_all()
+        self.situacao.set_text("Conectando ao Lume…")
+
+    def olhar(self):
+        if not self.viva:
+            return False
+        em_segundo_plano(lambda: lume(f"/estado?desde={self.ultimo}", limite=4), self.mostrar)
+        return True
+
+    def mostrar(self, e):
+        if not self.viva or not self.rodape.get_visible():
+            return
+        if e is None:
+            self.situacao.set_text("O serviço do Lume não está respondendo.")
+            return
+        self.estado = e
+        falas = [m for m in e["mensagens"] if m["de"] == "lume"]
+        if falas:
+            self.ultima_fala = falas[-1]
+        e["todas"] = [self.ultima_fala] if getattr(self, "ultima_fala", None) else []
+        if not e.get("nome") and not self.caixa.get_children():
+            return self.pedir_nome()
+        for m in e["mensagens"]:
+            if m["id"] > self.ultimo:
+                self.ultimo = m["id"]
+                self.balao(m)
+        if not self.caixa.get_children():
+            self.por(rotulo(f"Oi, {e.get('nome') or 'tudo bem'}! Pode me pedir coisas do Pi, da casa, "
+                            "do tempo, ou só conversar. Eu penso devagar, mas penso direito.", "fraco"))
+        self.rosto.set_from_pixbuf(avatar(expressao_lume(e), 18))
+        motor = {"ausente": "O motor de IA não está instalado: rode sudo raspos-lume instalar.",
+                 "carregando": "Acordando o motor…"}.get(e["motor"])
+        self.situacao.set_text(e.get("ocupado") or motor or "Por aqui, cuidando de tudo")
+        p = e.get("pendente")
+        if (p or {}).get("id") != self.pendente_id:
+            self.pendente_id = (p or {}).get("id")
+            for w in self.confirmacao.get_children():
+                w.destroy()
+            if p:
+                caixa = com_classe(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4), "cartao")
+                caixa.pack_start(rotulo("O Lume quer rodar um comando sem volta:", "aviso"), False, False, 0)
+                caixa.pack_start(com_classe(Gtk.Label(label=p["cmd"], xalign=0, wrap=True, selectable=True), "titulo"),
+                                 False, False, 0)
+                if p.get("motivo"):
+                    caixa.pack_start(rotulo(f"Motivo: {p['motivo']}", "fraco", "pequeno"), False, False, 0)
+                botoes = Gtk.Box(spacing=6, homogeneous=True)
+                botoes.pack_start(botao("Não", lambda: self.confirmar(False), "acao"), True, True, 0)
+                botoes.pack_start(botao("Pode rodar", lambda: self.confirmar(True), "acao", "perigo"), True, True, 0)
+                caixa.pack_start(botoes, False, False, 0)
+                self.confirmacao.pack_start(caixa, False, False, 0)
+            self.confirmacao.show_all()
+
+    def balao(self, m):
+        if m["de"] == "acao":
+            l = com_classe(Gtk.Label(label=m["texto"], xalign=0, wrap=True, selectable=True), "lume-acao")
+            l.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            self.por(l)
+        else:
+            voce = m["de"] == "voce"
+            l = com_classe(Gtk.Label(label=m["texto"], xalign=0, wrap=True, selectable=True, max_width_chars=40),
+                           "bolha-voce" if voce else "bolha-lume")
+            l.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            l.set_halign(Gtk.Align.END if voce else Gtk.Align.START)
+            self.por(l)
+        rola = self.rolagem.get_vadjustment()
+        GLib.timeout_add(80, lambda: rola.set_value(rola.get_upper()) and False)
+
+    def enviar(self):
+        texto = self.campo.get_text().strip()
+        if not texto:
+            return
+        self.campo.set_text("")
+        teclado("Hide")
+        self.compacto(False)
+        self.situacao.set_text("Mandando…")
+        em_segundo_plano(lambda: lume("/mensagem", {"texto": texto}), lambda r: r or self.situacao.set_text(
+            "O serviço do Lume não está respondendo."))
+
+    def compacto(self, sim):
+        """Com o teclado aberto, o chat encolhe para o campo ficar à vista."""
+        self.resize(self.largura, self.BAIXO if sim else self.ALTO)
+        if sim:
+            teclado("Show")
+            rola = self.rolagem.get_vadjustment()
+            GLib.timeout_add(150, lambda: rola.set_value(rola.get_upper()) and False)
+
+    def confirmar(self, sim):
+        em_segundo_plano(lambda: lume("/confirmar", {"id": self.pendente_id, "sim": sim}), lambda _r: None)
+
+    def pedir_nome(self):
+        self.limpar()
+        self.por(rotulo("Oi! Eu sou o Lume, o assistente deste aparelho. Como você se chama?", "titulo"))
+        campo = Gtk.Entry(placeholder_text="Seu nome")
+        campo.connect("button-press-event", lambda *_a: teclado("Show"))
+
+        def salvar(*_a):
+            nome = campo.get_text().strip()
+            if nome:
+                teclado("Hide")
+                em_segundo_plano(lambda: lume("/config", {"nome": nome}), lambda _r: self.conversa())
+        campo.connect("activate", salvar)
+        self.por(campo, botao("Pronto", salvar, "acao", "principal"))
+        self.rodape.hide()  # por() mostra tudo de novo
+
+    def ajustes(self):
+        teclado("Hide")
+        self.limpar()
+        e = self.estado
+        self.por(rotulo("Ajustes do Lume", "titulo"))
+        pede = not e.get("sem_confirmacao")
+        self.por(botao(f"Confirmar ações sem volta: {'sim' if pede else 'não'}",
+                       lambda: self.mudar({"sem_confirmacao": pede}), "acao"),
+                 rotulo("Com “não”, o Lume roda tudo como root sem perguntar. Comandos que surgem depois de ler "
+                        "a internet sempre pedem confirmação.", "fraco", "pequeno"),
+                 botao("Trocar o meu nome", self.pedir_nome, "acao"),
+                 botao("Abrir a memória e o diário do Lume", lambda: abrir(["pcmanfm", e.get("pasta", "/")]), "acao"),
+                 botao("Apagar a conversa", lambda: em_segundo_plano(lambda: lume("/limpar", {}),
+                                                                      lambda _r: self.conversa()), "acao"),
+                 botao("Voltar", self.conversa, "acao", "principal"))
+        self.rodape.hide()
+        self.rolagem.get_vadjustment().set_value(0)
+
+    def mudar(self, dados):
+        em_segundo_plano(lambda: lume("/config", dados), lambda _r: GLib.timeout_add(
+            1200, lambda: (self.ajustes(), False)[1]))
+
+
+PAGINAS = {"tempo": Tempo, "casa": Casa, "icones": Icones, "loja": Loja, "atualizar": Atualizar, "wifi": Wifi, "som": Som, "ajustes": Ajustes, "energia": Energia}
 
 
 class App:

@@ -53,6 +53,21 @@ Controla interruptores Smart Life (Tuya) pela rede local. O serviço `raspos-cas
 
 Usa a biblioteca [tinytuya](https://github.com/jasonacox/tinytuya) (MIT), em `overlay/usr/local/lib/raspos/tinytuya`.
 
+## Lume
+
+O Lume é o assistente do raspOS. Ele mora na barra (o rostinho ao lado do logo) e roda num modelo de IA pequeno (Qwen3 0.6B) dentro do próprio Pi, sem nuvem.
+
+Ligar o motor de IA, uma vez só, pelo terminal (leva algumas horas no Pi 3B+):
+
+```
+sudo raspos-lume instalar
+sudo systemctl restart raspos-lume
+```
+
+- Acompanhar o que ele faz: `sudo raspos-lume ver`
+- Memória, diário e artigos: `/mnt/armazenamento/lume` (se houver um SSD montado ali) ou `/var/lib/raspos/lume`
+- O Lume roda como root. Comandos sem volta pedem confirmação na tela (dá para desligar nos ajustes dele), e todo comando fica no diário.
+
 ## Memória extra
 **Ajustes > Memória extra** cria um arquivo de troca de 512 MB ou 1 GB em `/var/swap-raspos`, usado só depois da memória comprimida (zram). Por SSH: `sudo raspos-ctl memoria 512` (ou `0` para desligar).
 

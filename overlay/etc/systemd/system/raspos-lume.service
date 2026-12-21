@@ -1,0 +1,13 @@
+[Unit]
+Description=Lume, o assistente de IA do raspOS
+After=network.target local-fs.target raspos-casa.service
+
+[Service]
+# Roda como root de propósito: o Lume administra o aparelho (ações sem volta pedem confirmação na tela)
+ExecStart=/usr/local/sbin/raspos-lume servico
+Restart=always
+RestartSec=5
+Nice=5
+
+[Install]
+WantedBy=multi-user.target
