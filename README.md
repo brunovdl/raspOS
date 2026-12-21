@@ -53,6 +53,9 @@ Controla interruptores Smart Life (Tuya) pela rede local. O serviço `raspos-cas
 
 Usa a biblioteca [tinytuya](https://github.com/jasonacox/tinytuya) (MIT), em `overlay/usr/local/lib/raspos/tinytuya`.
 
+## Memória extra
+**Ajustes > Memória extra** cria um arquivo de troca de 512 MB ou 1 GB em `/var/swap-raspos`, usado só depois da memória comprimida (zram). Por SSH: `sudo raspos-ctl memoria 512` (ou `0` para desligar).
+
 ## RaspOStore
 O catálogo vem do DietPi instalado no aparelho. Descrições, avisos e ícones ficam em `loja/apps.txt`; depois de mudar, rode:
 

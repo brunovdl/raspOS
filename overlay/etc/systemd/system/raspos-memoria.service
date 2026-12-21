@@ -1,0 +1,13 @@
+[Unit]
+Description=Memoria extra do raspOS (arquivo de troca, depois da memoria comprimida)
+ConditionPathExists=/var/swap-raspos
+After=local-fs.target dev-zram0.swap
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'grep -q "^/var/swap-raspos " /proc/swaps || /sbin/swapon /var/swap-raspos'
+ExecStop=-/sbin/swapoff /var/swap-raspos
+
+[Install]
+WantedBy=multi-user.target

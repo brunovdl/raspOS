@@ -15,7 +15,9 @@ USO='Uso: raspos-ctl <comando>
   wifi-lista                        lista redes: sinal<TAB>seguranca<TAB>nome
   wifi-conecta                      le nome e senha da entrada padrao, uma por linha
   wifi-status                       mostra rede e IP atuais
-  senha                             le a nova senha (root e dietpi) da entrada padrao'
+  senha                             le a nova senha (root e dietpi) da entrada padrao
+  memoria                           mostra a memoria extra (MB) e o espaco livre (MB)
+  memoria <0|512|1024>              memoria extra no armazenamento, usada depois da comprimida (zram)'
 erro(){ echo "$1" >&2; exit 1; }
 [[ $EUID == 0 ]] || erro 'Execute como root (sudo raspos-ctl ...)'
 
@@ -190,6 +192,37 @@ senha(){
 	echo 'Senha alterada'
 }
 
+# Memoria extra: arquivo de troca no cartao/pendrive, com prioridade abaixo da zram
+SWAP_EXTRA=/var/swap-raspos
+memoria_atual(){
+	local mb=0
+	[[ -f $SWAP_EXTRA ]] && grep -q "^$SWAP_EXTRA " /proc/swaps && mb=$(( $(stat -c %s "$SWAP_EXTRA") / 1048576 ))
+	echo "$mb $(df -Pm / | awk 'NR==2 {print $4}')"
+}
+memoria(){
+	[[ $1 ]] || { memoria_atual; return; }
+	[[ $1 =~ ^(0|512|1024)$ ]] || erro 'Use 0, 512 ou 1024'
+	if [[ -f $SWAP_EXTRA ]]; then
+		if grep -q "^$SWAP_EXTRA " /proc/swaps; then
+			swapoff "$SWAP_EXTRA" || erro 'A memória em uso não coube na RAM. Feche alguns apps e tente de novo.'
+		fi
+		rm -f "$SWAP_EXTRA"
+	fi
+	sed -i "\\|^$SWAP_EXTRA |d" /etc/fstab  # versoes de teste gravavam aqui
+	(( $1 )) || { echo 'Memória extra desligada'; return; }
+	local livre; livre=$(df -Pm / | awk 'NR==2 {print $4}')
+	(( livre > $1 + 1024 )) || erro 'Falta espaço: ficaria menos de 1 GB livre no armazenamento'
+	# fallocate reserva o espaco sem gravar: rapido mesmo em pendrive lento
+	fallocate -l "${1}M" "$SWAP_EXTRA" 2> /dev/null || dd if=/dev/zero of="$SWAP_EXTRA" bs=1M count="$1" status=none
+	chmod 600 "$SWAP_EXTRA"
+	# Ligado depois da zram, fica com prioridade menor: so e usado quando ela enche
+	if ! { mkswap -q "$SWAP_EXTRA" > /dev/null && swapon "$SWAP_EXTRA"; }; then
+		rm -f "$SWAP_EXTRA"
+		erro 'Não foi possível ligar a memória extra'
+	fi
+	echo "Memória extra de $1 MB ligada"
+}
+
 case $1 in
 	tela) tela "$2" "$3";;
 	girar) girar;;
@@ -200,5 +233,6 @@ case $1 in
 	wifi-conecta) wifi_conecta;;
 	wifi-status) wifi_status;;
 	senha) senha;;
+	memoria) memoria "$2";;
 	*) echo "$USO"; [[ ! $1 || $1 == -h || $1 == --help ]];;
 esac

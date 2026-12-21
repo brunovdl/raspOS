@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """Interface do raspOS: barra superior, tela inicial e ajustes para telas pequenas de toque."""
 import json
+import math
 import os
 import re
 import subprocess
@@ -55,6 +56,11 @@ window.barra { background: #0c0f11; color: #edeff1; }
 .luz-acesa { background: #e0a526; color: #2a1d00; } .luz-acesa:active { background: #c48e1c; }
 .vent-ligado { background: #1b7f88; color: #ffffff; } .vent-ligado:active { background: #166a72; }
 .escolhido-cinza { background: #5d6b76; }
+progressbar.progresso trough { min-height: 14px; border-radius: 7px; background: #222a30; border: none; }
+progressbar.progresso progress { min-height: 14px; border-radius: 7px; border: none;
+  background-image: linear-gradient(90deg, #2f6fce, #5fa0ff, #2f6fce); background-size: 60px 14px;
+  animation: brilho 1.2s linear infinite; }
+@keyframes brilho { from { background-position: 0 0; } to { background-position: 60px 0; } }
 .casa-off { color: #8b969e; }
 .linha, .acao { background: #222a30; color: #edeff1; border: none; box-shadow: none; border-radius: 10px; padding: 8px 12px; min-height: 30px; }
 .linha:active, .acao:active { background: #35414a; }
@@ -176,6 +182,57 @@ def teclado(metodo):
     """Show, Hide ou ToggleVisible no Onboard (iniciado na sessão)."""
     abrir(["dbus-send", "--type=method_call", "--dest=org.onboard.Onboard",
            "/org/onboard/Onboard/Keyboard", f"org.onboard.Onboard.Keyboard.{metodo}"])
+
+
+class Progresso(Gtk.Box):
+    """Barra animada de andamento. Cada etapa diz até onde a barra pode ir (inicio, fim);
+    dentro dela a barra avança devagar, sem nunca chegar ao fim antes da etapa seguinte.
+    Com um valor real (como o download), segue o valor."""
+
+    def __init__(self):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.barra = com_classe(Gtk.ProgressBar(), "progresso")
+        linha = Gtk.Box()
+        self.texto = rotulo("Preparando…")
+        self.pct = com_classe(Gtk.Label(), "fraco")
+        linha.pack_start(self.texto, True, True, 0)
+        linha.pack_end(self.pct, False, False, 0)
+        self.tempo = rotulo("", "fraco", "pequeno")
+        self.pack_start(linha, False, False, 0)
+        self.pack_start(self.barra, False, False, 0)
+        self.pack_start(self.tempo, False, False, 0)
+        self.inicio_etapa, self.fim_etapa, self.desde, self.alvo, self.mostrado = 0.0, 0.1, time.time(), 0.0, 0.0
+        self.comeco = time.time()
+        self.etapa_atual = None
+        self.tique = GLib.timeout_add(50, self.animar)
+        self.connect("destroy", lambda _w: GLib.source_remove(self.tique))
+
+    def etapa(self, texto, inicio, fim, valor=None):
+        """valor: fração real dentro da etapa (0 a 1), quando se sabe."""
+        if texto != self.etapa_atual:
+            self.etapa_atual, self.desde = texto, time.time()
+            self.inicio_etapa, self.fim_etapa = max(inicio, self.alvo), fim
+            self.texto.set_text(texto)
+        if valor is not None:
+            self.alvo = max(self.alvo, inicio + (fim - inicio) * min(valor, 1))
+
+    def concluir(self, texto):
+        self.etapa_atual = None
+        self.texto.set_text(texto)
+        self.inicio_etapa = self.fim_etapa = self.alvo = 1.0
+
+    def animar(self):
+        if self.inicio_etapa < self.fim_etapa:
+            # Aproxima-se do fim da etapa sem chegar: 63% do caminho em 40 s
+            t = time.time() - self.desde
+            self.alvo = max(self.alvo, self.inicio_etapa +
+                            (self.fim_etapa - self.inicio_etapa) * 0.95 * (1 - math.exp(-t / 40)))
+        self.mostrado += (self.alvo - self.mostrado) * 0.12
+        self.barra.set_fraction(self.mostrado)
+        self.pct.set_text(f"{round(self.mostrado * 100)}%")
+        s = int(time.time() - self.comeco)
+        self.tempo.set_text(f"{s // 60} min {s % 60:02d} s")
+        return True
 
 
 class Barra(Gtk.Window):
@@ -459,6 +516,7 @@ class Ajustes(Pagina):
                  botao("Abrir a Casa ao ligar: " + ("não" if os.path.exists(SEM_CASA) else "sim"), self.casa),
                  botao("Personalizar a tela inicial", lambda: (self.destroy(), APP.editar(True))),
                  botao("Uso do sistema na barra: " + ("não" if os.path.exists(SEM_USO) else "sim"), self.uso),
+                 botao("Memória extra", self.memoria),
                  botao("Trocar senha do sistema", self.senha),
                  botao("Sistema DietPi (avançado)",
                        lambda: abrir([TERMINAL, "-e", "sudo /boot/dietpi/dietpi-config"])),
@@ -494,6 +552,30 @@ class Ajustes(Pagina):
             open(SEM_USO, "w").close()
         APP.barra.atualizar_uso()
         self.menu()
+
+    def memoria(self, aviso=None):
+        self.limpar()
+        ok, texto = ctl("memoria")
+        try:
+            atual, livre = (int(x) for x in texto.split())
+        except ValueError:
+            atual, livre = 0, 0
+        self.por(*([rotulo(aviso[1], *([] if aviso[0] else ["aviso"]))] if aviso else []),
+                 rotulo("Usa um pedaço do cartão ou do pendrive como memória quando a RAM e a memória "
+                        "comprimida enchem. Evita travar em instalações pesadas, mas é bem mais lenta "
+                        "que a RAM e gasta o armazenamento.", "pequeno"))
+        linha = Gtk.Box(spacing=6, homogeneous=True)
+        for mb, nome in ((0, "Desligada"), (512, "512 MB"), (1024, "1 GB")):
+            b = botao(nome, lambda mb=mb: self.mudar_memoria(mb), "acao", *(["principal"] if mb == atual else []))
+            b.set_sensitive(mb == 0 or mb == atual or livre > mb + 1024)
+            linha.pack_start(b, True, True, 0)
+        self.por(linha, rotulo(f"Livre no armazenamento: {livre / 1024:.1f} GB", "fraco"),
+                 botao("Voltar", self.menu))
+
+    def mudar_memoria(self, mb):
+        self.limpar()
+        self.por(rotulo("Ajustando a memória…", "fraco"))
+        em_segundo_plano(lambda: ctl("memoria", str(mb)), lambda r: self.memoria(r))
 
     def senha(self):
         self.limpar()
@@ -623,7 +705,28 @@ class Atualizar(Pagina):
 
     def instalar(self):
         self.limpar()
-        self.por(rotulo("Atualizando… Não desligue o aparelho. A interface reabre sozinha.", "aviso"))
+        barra = Progresso()
+        self.por(rotulo("Atualizando o raspOS", "titulo"), barra,
+                 rotulo("Não desligue o aparelho. Os apps abertos fecham e a interface reabre sozinha.", "aviso"))
+
+        def olhar():
+            if not self.viva or not barra.get_parent():
+                return False
+            try:
+                with open("/run/raspos-atualizar/fase") as f:
+                    f = f.read().split()
+            except OSError:
+                f = []
+            if f[:1] == ["baixando"]:
+                barra.etapa("Baixando a versão nova…", 0.02, 0.6, int(f[1]) / 100 if len(f) > 1 else None)
+            elif f[:1] == ["instalando"]:
+                barra.etapa("Instalando…", 0.6, 0.95)
+            elif f[:1] == ["reiniciando"]:
+                barra.concluir("Pronto. Reabrindo a interface…")
+            else:
+                barra.etapa("Preparando…", 0.0, 0.02)
+            return True
+        GLib.timeout_add(500, olhar)
         # Unidade própria: reiniciar a interface não pode interromper a instalação
         self.rodar(["sudo", "-n", "systemd-run", "--quiet", "--wait", "--collect", "--unit=raspos-atualizacao",
                     self.PROGRAMA, "instalar"],
@@ -733,16 +836,16 @@ def log_loja():
 
 
 def fase(linhas):
-    """Traduz o ponto em que o DietPi está para uma frase curta."""
+    """Traduz o ponto em que o DietPi está para (frase curta, início, fim) na barra de andamento."""
     for l in reversed(linhas):
-        for padrao, frase in (("Finalising install|Install completed", "Finalizando…"),
-                              (r"\bInstalling (.+?):", "Instalando {}…"),
-                              (r"Uninstalling (.+?):", "Removendo {}…"),
-                              ("APT update|APT upgrade", "Atualizando a lista de pacotes…")):
+        for padrao, frase, inicio, fim in (("Finalising install|Install completed", "Finalizando…", 0.85, 0.98),
+                                           (r"\bInstalling (.+?):", "Instalando {}…", 0.3, 0.85),
+                                           (r"Uninstalling (.+?):", "Removendo {}…", 0.3, 0.9),
+                                           ("APT update|APT upgrade", "Atualizando a lista de pacotes…", 0.08, 0.3)):
             m = re.search(padrao, l)
             if m:
-                return frase.format(*m.groups())
-    return "Preparando…"
+                return frase.format(*m.groups()), inicio, fim
+    return "Preparando…", 0.0, 0.08
 
 
 def icone_loja(arquivo, lado):
@@ -994,13 +1097,15 @@ class Loja(Pagina):
         voltar = voltar or self.inicio
         self.limpar()
         self.cabecalho(("Instalando " if acao == "instalar" else "Removendo ") + a["nome"], self.inicio)
-        passo, tempo = rotulo("Preparando…"), rotulo("", "fraco")
-        textos = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, valign=Gtk.Align.CENTER)
-        textos.pack_start(passo, False, False, 0)
-        textos.pack_start(tempo, False, False, 0)
+        barra = Progresso()
+        barra.set_valign(Gtk.Align.CENTER)
+        try:  # a operação pode ter começado antes de a página abrir
+            barra.comeco = os.stat(f"{ESTADO_LOJA}/estado").st_mtime if acompanhar else time.time()
+        except OSError:
+            pass
         topo = Gtk.Box(spacing=12)
         topo.pack_start(self.icone(a, 56), False, False, 0)
-        topo.pack_start(textos, True, True, 0)
+        topo.pack_start(barra, True, True, 0)
         self.por(topo, rotulo("Pode levar vários minutos. Você pode sair daqui: a operação continua. "
                               "Só não desligue o aparelho.", "aviso"))
         if not acompanhar:
@@ -1014,17 +1119,13 @@ class Loja(Pagina):
         def mostrar(r):
             if not self.viva or self.vista != vista:
                 return
-            estado, frase = r
+            estado, (frase, inicio, fim) = r
             if estado and estado[2] == "andamento":
-                passo.set_text(frase)
-                try:
-                    s = int(time.time() - os.stat(f"{ESTADO_LOJA}/estado").st_mtime)
-                    tempo.set_text(f"{s // 60} min {s % 60:02d} s")
-                except OSError:
-                    pass
+                barra.etapa(frase, inicio, fim)
                 GLib.timeout_add_seconds(2, olhar)
                 return
             ok = bool(estado) and estado[2] == "ok"
+            barra.concluir("Pronto" if ok else "Não terminou")
             self.carregar(lambda _e: self.vista == vista and self.terminou(a, acao, ok, voltar))
         olhar()
 

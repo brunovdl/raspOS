@@ -1,5 +1,11 @@
 # Novidades
 
+## 1.7.0
+- RaspOStore: a instalação de um app mostra uma barra de progresso animada, com a etapa, a porcentagem e o tempo.
+- Atualizar o raspOS mostra a mesma barra, com a porcentagem real do download. Ela aparece a partir da próxima atualização.
+- Memória extra: em Ajustes, use 512 MB ou 1 GB do cartão ou do pendrive como memória quando a RAM enche. Liga e desliga na hora, sem reiniciar.
+- Casa: cada comando de luz e ventilador fica registrado no sistema.
+
 ## 1.6.0
 - Menu do raspOS: toque no logo, na barra, para abrir Tela inicial, Wi-Fi, Som, Tarefas, Ajustes e Desligar.
 - Os ícones de Wi-Fi e de som na barra agora abrem as telas deles com um toque.

@@ -16,6 +16,17 @@ import urllib.request
 
 API = "https://api.github.com/repos/brunovdl/raspOS/releases"
 PASTA = "/var/cache/raspos"
+FASE = "/run/raspos-atualizar"  # a tela de Atualizar lê daqui o andamento: "baixando 37", "instalando"...
+
+
+def fase(texto):
+    try:
+        os.makedirs(FASE, exist_ok=True)
+        with open(f"{FASE}/fase.novo", "w") as f:
+            f.write(texto)
+        os.replace(f"{FASE}/fase.novo", f"{FASE}/fase")
+    except OSError:
+        pass
 
 
 def instalada():
@@ -23,10 +34,18 @@ def instalada():
     return r.stdout.strip() or "1.0.0"  # a primeira imagem não tinha o pacote
 
 
-def baixar(url):
+def baixar(url, avisar=False):
     req = urllib.request.Request(url, headers={"User-Agent": "raspos-atualizar"})
     with urllib.request.urlopen(req, timeout=30) as r:
-        return r.read()
+        if not avisar:
+            return r.read()
+        total, partes, feito = int(r.headers.get("Content-Length") or 0), [], 0
+        while bloco := r.read(65536):
+            partes.append(bloco)
+            feito += len(bloco)
+            if total:
+                fase(f"baixando {100 * feito // total}")
+        return b"".join(partes)
 
 
 def buscar(versao=None):
@@ -60,8 +79,9 @@ def instalar(versao):
     if not versao and not mais_nova(v, instalada()):
         print("O raspOS já está atualizado")
         return
+    fase("baixando 0")
     try:
-        dados = baixar(url)
+        dados = baixar(url, avisar=True)
     except OSError:
         sys.exit("A internet caiu durante o download. Nada foi alterado.")
     if hashlib.sha256(dados).hexdigest() != sha:
@@ -70,6 +90,7 @@ def instalar(versao):
     arq = f"{PASTA}/raspos.deb"
     with open(arq, "wb") as f:
         f.write(dados)
+    fase("instalando")
     amb = {**os.environ, "DEBIAN_FRONTEND": "noninteractive"}
     subprocess.run(["dpkg", "--configure", "-a"], env=amb)  # retoma uma instalação interrompida
     cmd = ["apt-get", "install", "-y", "--allow-downgrades", "--reinstall", "-o", "DPkg::Lock::Timeout=120", arq]
@@ -80,6 +101,7 @@ def instalar(versao):
             sys.exit("A instalação falhou. Veja: sudo journalctl -u raspos-atualizacao")
     print(f"raspOS {v} instalado")
     sys.stdout.flush()
+    fase("reiniciando")
     subprocess.run(["systemctl", "restart", "raspos-gui"])
 
 

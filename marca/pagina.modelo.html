@@ -75,7 +75,7 @@ nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:clamp(20px,3vw,40px)}na
 
 <section id="loja" class="pale"><div class="lado"><div><h2>RaspOStore: instalar um app é tocar em um botão</h2>
 <p>A loja traz o catálogo do DietPi, com {{APPS}} apps, para dentro da tela. Cada um tem descrição em português, e a busca funciona com ou sem acento.</p>
-<ol class="passos"><li><b>Procure</b> por nome ou por assunto, como “música” ou “câmera”.</li><li><b>Toque em Instalar.</b> Você pode sair da loja: a instalação continua.</li><li><b>Abra</b> pelo ícone, que já aparece na tela inicial, ou pelo navegador de outro aparelho da casa.</li></ol></div>
+<ol class="passos"><li><b>Procure</b> por nome ou por assunto, como “música” ou “câmera”.</li><li><b>Toque em Instalar</b> e acompanhe a barra de progresso. Você pode sair da loja: a instalação continua.</li><li><b>Abra</b> pelo ícone, que já aparece na tela inicial, ou pelo navegador de outro aparelho da casa.</li></ol></div>
 <div class="pi"><div class="tela"><img src="docs/telas/25-loja-categoria.png" alt="RaspOStore com Icecast, Jellyfin, Kavita e Kodi" style="animation:none"></div></div></div>
 <ul class="vitrine">
 <li><img src="overlay/usr/local/share/raspos/loja/icones/jellyfin.png" alt="" width="48" height="48"><span>Jellyfin</span></li>
@@ -102,15 +102,19 @@ nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:clamp(20px,3vw,40px)}na
 <div class="duo"><figure><div class="tela"><img src="docs/telas/16-abertos.png" alt="Lista de apps abertos com ícone, nome e botão de fechar" style="animation:none"></div><figcaption><b>Apps abertos</b>Toque no nome para voltar ao app ou no ✕ para fechar</figcaption></figure>
 <figure><div class="tela"><img src="docs/telas/22-internet.png" alt="Navegador aberto, com uso do sistema na barra" style="animation:none"></div><figcaption><b>Barra sempre à vista</b>Processador, temperatura e memória em tempo real</figcaption></figure></div></section>
 
-<section class="pale"><div><h2>Da tomada à tela inicial em cerca de 20 segundos</h2><p>Os gomos acendem enquanto o sistema carrega. Se algo falhar, o texto técnico volta a aparecer para mostrar o problema.</p></div>
+<section class="pale"><div><h2>Sempre dá para ver o que está acontecendo</h2><p>Instalar um app ou atualizar o sistema mostra uma barra de progresso com a etapa, a porcentagem e o tempo. E, quando a memória aperta, dá para usar um pedaço do cartão como memória extra.</p></div>
+<div class="duo"><figure><div class="tela"><img src="docs/telas/34-loja-instalando.png" alt="Instalando Jellyfin, com barra de progresso em 54%" style="animation:none"></div><figcaption><b>Instalando um app</b>A barra avança a cada etapa da instalação</figcaption></figure>
+<figure><div class="tela"><img src="docs/telas/33-memoria.png" alt="Memória extra com as opções Desligada, 512 MB e 1 GB" style="animation:none"></div><figcaption><b>Memória extra</b>Ajustes > Memória extra, sem reiniciar</figcaption></figure></div></section>
+
+<section><div><h2>Da tomada à tela inicial em cerca de 20 segundos</h2><p>Os gomos acendem enquanto o sistema carrega. Se algo falhar, o texto técnico volta a aparecer para mostrar o problema.</p></div>
 <div class="duo"><figure><div class="tela"><img src="docs/telas/23-ligando.png" alt="Framboesa com parte dos gomos acesos" style="animation:none"></div><figcaption><b>Ligando</b>O progresso se baseia no tempo da última vez</figcaption></figure>
 <figure><div class="tela"><img src="docs/telas/24-encerrando.png" alt="Framboesa apagada com o texto Encerrando" style="animation:none"></div><figcaption><b>Desligando</b>O aviso fica na tela até o sistema parar</figcaption></figure></div></section>
 
-<section id="novidades"><div class="lado alto"><div><h2>O que mudou na versão {{VERSAO}}</h2><p>Os aparelhos recebem a versão nova pela internet, sem regravar o cartão.</p>
+<section id="novidades" class="pale"><div class="lado alto"><div><h2>O que mudou na versão {{VERSAO}}</h2><p>Os aparelhos recebem a versão nova pela internet, sem regravar o cartão.</p>
 <a class="bt" href="https://github.com/brunovdl/raspOS/releases">Todas as versões</a></div>
 <ul class="lista">{{NOVIDADES}}</ul></div></section>
 
-<section id="instalar" class="pale"><div><h2>Baixe, grave no cartão e ligue</h2><p>A imagem já vem pronta: sistema, interface e RaspOStore. Feita para o Raspberry Pi 3B+ com tela de 3,5 polegadas encaixada nos pinos GPIO (chip ILI9486).</p></div>
+<section id="instalar"><div><h2>Baixe, grave no cartão e ligue</h2><p>A imagem já vem pronta: sistema, interface e RaspOStore. Feita para o Raspberry Pi 3B+ com tela de 3,5 polegadas encaixada nos pinos GPIO (chip ILI9486).</p></div>
 <div class="duo texto"><div><h3>Instalar</h3><ol class="passos"><li><a href="https://github.com/brunovdl/raspOS/releases/latest/download/raspOS.img.xz">Baixe a imagem do raspOS</a>. Não precisa descompactar.</li><li>Abra o <a href="https://www.raspberrypi.com/software/">Raspberry Pi Imager</a>, escolha o seu Raspberry Pi e, em sistema operacional, a última opção: <b>Usar imagem personalizada</b>.</li><li>Selecione o arquivo <b>raspOS.img.xz</b> e o cartão, de 8 GB ou mais. Grave sem personalizar. Tudo o que estiver no cartão é apagado.</li><li>Coloque o cartão no Pi, ligue e toque nos alvos para calibrar.</li></ol>
 <a class="bt" href="https://github.com/brunovdl/raspOS/releases/latest/download/raspOS.img.xz">Baixar o raspOS {{VERSAO}}</a><p class="nota">A senha inicial é <b>dietpi</b>. Troque em Ajustes antes de usar em rede pública.</p></div>
 <div><h3>Atualizar</h3><ol class="passos"><li>Conecte o aparelho à internet.</li><li>Abra <b>Ajustes</b> e toque em <b>Atualizar o raspOS</b>.</li><li>Toque em <b>Atualizar agora</b>. A interface reabre sozinha.</li></ol><p class="nota">Não precisa gravar o cartão de novo. Vale da versão 1.1.0 em diante; na 1.0.0, siga o <a href="https://github.com/brunovdl/raspOS#atualizar-um-aparelho">guia de atualização</a>.</p></div></div></section>
@@ -119,9 +123,9 @@ nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:clamp(20px,3vw,40px)}na
 <script>{
 const G=[["Início e janelas",[["01-inicio","Tela inicial"],["31-menu","Menu do raspOS, no logo"],["27-personalizar","Personalizar a tela inicial"],["28-adicionar","Trazer um ícone de volta"],["16-abertos","Apps abertos"],["19-teclado","Teclado virtual"]]],
 ["Conexão, som e energia",[["03-wifi","Wi-Fi"],["04-wifi-senha","Senha do Wi-Fi"],["05-som","Som"],["06-energia","Desligar"]]],
-["Ajustes",[["07-ajustes","Ajustes"],["07b","Ajustes, rolado"],["08-atualizar","Atualizar o raspOS"],["21-calibrar","Calibrar toque"],["09-girar","Girar a tela"],["10-senha","Trocar senha"],["11-sobre","Sobre"]]],
+["Ajustes",[["07-ajustes","Ajustes"],["07b","Ajustes, rolado"],["08-atualizar","Atualizar o raspOS"],["32-atualizando","Atualizando, com progresso"],["33-memoria","Memória extra"],["21-calibrar","Calibrar toque"],["09-girar","Girar a tela"],["10-senha","Trocar senha"],["11-sobre","Sobre"]]],
 ["Casa",[["29-casa","Casa"],["30-casa-comodo","Cômodo e velocidade do ventilador"]]],
-["RaspOStore",[["20-loja","Loja de apps"],["25-loja-categoria","Categoria"],["26-loja-app","Página do app"]]],
+["RaspOStore",[["20-loja","Loja de apps"],["25-loja-categoria","Categoria"],["26-loja-app","Página do app"],["34-loja-instalando","Instalando um app"]]],
 ["Programas",[["22-internet","Internet"],["13-arquivos","Arquivos"],["12-terminal","Terminal"],["14-texto","Texto"],["18-fotos","Fotos"],["15-calc","Calculadora"],["17-tarefas","Tarefas"]]]];
 document.getElementById("telas").innerHTML=G.map(([g,l])=>`<h3>${g}</h3><div class="grade">${l.map(([a,n,o])=>`<figure><img src="docs/telas/${a}.png" loading="lazy" alt="Tela ${n}" width="480" height="320"><figcaption><b>${n}</b>${o?`<span class="obs">${o}</span>`:""}</figcaption></figure>`).join("")}</div>`).join("");
 const b=document.getElementById("boot");
