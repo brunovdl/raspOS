@@ -29,7 +29,12 @@ button:hover{background:#fff}button:focus-visible{outline:3px solid #f25a82;outl
 .pi{background:#0b0d0f;padding:clamp(10px,2vw,22px);border-radius:18px;box-shadow:0 18px 0 #340a1b}
 .tela{position:relative;aspect-ratio:3/2;background:#14181c;border-radius:4px;overflow:hidden}
 .tela svg,.tela img{position:absolute;inset:0;width:100%;height:100%}
-.tela img{animation:surge .5s 5.2s both}.b{animation:acende .35s calc(.5s + var(--i)*.3s) both}
+.tela img{animation:surge .5s 5.2s both}
+#dedo{position:absolute;width:7%;aspect-ratio:1;border-radius:50%;background:rgba(255,241,244,.55);border:2px solid #fff;transform:translate(-50%,-50%) scale(.2);opacity:0;pointer-events:none;transition:left .7s ease,top .7s ease,opacity .3s}
+#dedo.toque{animation:toque .45s ease}@keyframes toque{40%{transform:translate(-50%,-50%) scale(.75)}100%{transform:translate(-50%,-50%) scale(1.05)}}
+#areas{position:absolute;inset:0;animation:surge .1s 5.6s both}#areas button{position:absolute;background:none;border:0;padding:0;cursor:pointer;border-radius:8px}
+#areas button:hover,#areas button:focus-visible{outline:2px solid rgba(255,241,244,.6);outline-offset:-2px}
+#legenda{margin:14px 4px 0;font-size:.95em;opacity:.85;min-height:1.4em}.b{animation:acende .35s calc(.5s + var(--i)*.3s) both}
 .fo{animation:acende .5s .1s both}.no{animation:acende .6s 4.2s both}
 @keyframes acende{from{opacity:0}}@keyframes surge{from{opacity:0}}
 .logos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:32px;max-width:none;margin-inline:max(-5vw,-999px)}
@@ -66,8 +71,9 @@ nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:clamp(20px,3vw,40px)}na
 <p>O raspOS é um sistema em português para o Raspberry Pi 3B+ com tela de toque de 3,5 polegadas. Tem um assistente que mora na barra, controla as luzes da casa, instala apps com um toque e recebe novidades sem regravar o cartão.</p>
 <a class="bt" href="#instalar">Baixar o raspOS</a>
 <button id="repetir">Ver a abertura de novo</button></div>
-<div class="pi"><div class="tela" id="boot" role="img" aria-label="Abertura: a framboesa se completa ícone por ícone e a tela inicial aparece">
-<svg viewBox="0 0 480 320">{{ANIM}}</svg><img src="docs/telas/01-inicio.png" alt=""></div></div></div></header>
+<div><div class="pi"><div class="tela" id="boot" aria-label="Simulação do raspOS: toque na tela para usar">
+<svg viewBox="0 0 480 320">{{ANIM}}</svg><img id="demo" src="docs/demo/inicio.png" alt="Tela do raspOS"><div id="dedo"></div><div id="areas"></div></div></div>
+<p id="legenda" aria-live="polite">Toque na tela para experimentar</p></div></div></header>
 
 <section id="lume" class="pale"><div class="lado"><div><h2>Lume: um assistente que mora no sistema</h2>
 <p>O Lume fica na barra, ao lado do logo. Um toque no rosto dele abre a conversa por cima de qualquer app. Ele responde em português e roda comandos no terminal. Também lê a temperatura e o espaço dos discos, conta a previsão, acende as luzes da Casa e pesquisa na Wikipédia.</p>
@@ -143,8 +149,38 @@ const G=[["Início e janelas",[["01-inicio","Tela inicial"],["31-menu","Menu do 
 ["RaspOStore",[["20-loja","Loja de apps"],["25-loja-categoria","Categoria"],["26-loja-app","Página do app"],["34-loja-instalando","Instalando um app"]]],
 ["Programas",[["22-internet","Internet"],["13-arquivos","Arquivos"],["12-terminal","Terminal"],["14-texto","Texto"],["18-fotos","Fotos"],["15-calc","Calculadora"],["17-tarefas","Tarefas"]]]];
 document.getElementById("telas").innerHTML=G.map(([g,l])=>`<h3>${g}</h3><div class="grade">${l.map(([a,n,o])=>`<figure><img src="docs/telas/${a}.png" loading="lazy" alt="Tela ${n}" width="480" height="320"><figcaption><b>${n}</b>${o?`<span class="obs">${o}</span>`:""}</figcaption></figure>`).join("")}</div>`).join("");
-const b=document.getElementById("boot");
-document.getElementById("repetir").addEventListener("click",()=>{const n=b.innerHTML;b.innerHTML="";void b.offsetWidth;b.innerHTML=n});
+/* Simulação do raspOS com telas reais capturadas no Pi: áreas de toque e um passeio automático */
+const X=[455,0,25,32,"inicio"],XL=[438,38,42,26,"inicio"],LOGO=[0,0,40,34,"menu"],LUME=[44,0,40,34,"lume"],CLIMA=[284,0,52,34,"tempo"];
+const T={
+inicio:{a:[LOGO,LUME,CLIMA,[30,44,68,88,"casa"],[146,44,68,88,"tempo"],[30,238,68,82,"loja"]],l:"Tela inicial: toque num app, no logo ou no rostinho do Lume"},
+menu:{a:[[0,40,200,36,"inicio"],[0,200,200,36,"ajustes"],[200,34,280,286,"inicio"],[0,76,200,120,"inicio"],[0,250,200,40,"inicio"]],l:"O menu do logo: tela inicial, Wi-Fi, som, tarefas, ajustes e desligar"},
+lume:{a:[XL,LOGO,LUME,[30,286,420,30,"lume-confirmar"],[430,286,50,30,"lume-confirmar"]],l:"O Lume responde sobre o Pi, o tempo e o mundo. Toque no campo para pedir algo"},
+"lume-confirmar":{a:[XL,LOGO,[12,260,224,26,"lume"],[242,260,228,26,"lume-feito"]],l:"Você pediu: “Apague a pasta fotos-velhas”. Comandos sem volta pedem confirmação"},
+"lume-feito":{a:[XL,LOGO,LUME,[30,286,420,30,"lume-confirmar"]],l:"Feito. Cada comando fica registrado no diário do Lume"},
+casa:{a:[X,LOGO,LUME,[14,130,216,66,"casa-cozinha"],[368,42,106,48,"casa-tudo"]],l:"Casa: toque na luz da Cozinha ou em Desligar tudo"},
+"casa-cozinha":{a:[X,LOGO,LUME,[14,130,216,66,"casa"],[368,42,106,48,"casa-tudo"]],l:"A luz da Cozinha acendeu. Responde na hora, pela rede de casa"},
+"casa-tudo":{a:[X,LOGO,LUME,[14,130,216,66,"casa-cozinha"]],l:"Desligar tudo apaga a casa inteira com um toque"},
+tempo:{a:[X,LOGO,LUME],l:"Tempo: agora, por hora e pelos próximos dias. A temperatura também fica na barra"},
+loja:{a:[X,LOGO,LUME,[8,258,464,50,"loja-app"]],l:"RaspOStore: mais de 200 apps em português. Toque em Música e vídeo"},
+"loja-app":{a:[X,LOGO,LUME,[8,44,50,52,"loja"]],l:"Cada app tem descrição e um botão Instalar, com barra de progresso"},
+ajustes:{a:[X,LOGO,LUME],l:"Ajustes: atualizar o sistema, calibrar o toque, girar a tela e mais"}};
+const PASSEIO=[[64,16],[200,300],[355,272],[459,50],[64,86],[120,162],[420,66],[467,12],[178,86],[467,12],[20,16],[100,218],[467,12],[64,280],[240,283],[30,70],[467,12]];
+const b=document.getElementById("boot"),img=document.getElementById("demo"),areas=document.getElementById("areas"),dedo=document.getElementById("dedo"),leg=document.getElementById("legenda");
+Object.keys(T).forEach(k=>{new Image().src=`docs/demo/${k}.png`});
+let atual="inicio",tour=null,passo=0;
+function ir(k,inicio){atual=k;img.src=`docs/demo/${k}.png`;if(!inicio)img.style.animation="none";leg.textContent=T[k].l;
+areas.innerHTML=T[k].a.map(([x,y,w,h,d])=>`<button style="left:${x/4.8}%;top:${y/3.2}%;width:${w/4.8}%;height:${h/3.2}%" data-ir="${d}" aria-label="Ir para ${d}"></button>`).join("")}
+function alvo(x,y){return T[atual].a.find(([ax,ay,w,h])=>x>=ax&&x<ax+w&&y>=ay&&y<ay+h)}
+function tocar(x,y){dedo.style.left=x/4.8+"%";dedo.style.top=y/3.2+"%";dedo.style.opacity=1;dedo.classList.remove("toque");void dedo.offsetWidth;dedo.classList.add("toque")}
+function passear(){const [x,y]=PASSEIO[passo%PASSEIO.length];passo++;tocar(x,y);setTimeout(()=>{const a=alvo(x,y);if(a)ir(a[4])},450)}
+function parar(){clearInterval(tour);tour=null;dedo.style.opacity=0}
+function comecar(){parar();passo=0;ir("inicio");tour=setInterval(passear,2600)}
+areas.addEventListener("click",e=>{const d=e.target.closest("button");if(!d)return;parar();const r=b.getBoundingClientRect();tocar((e.clientX-r.left)/r.width*480,(e.clientY-r.top)/r.height*320);ir(d.dataset.ir)});
+ir("inicio",1);leg.textContent="Toque na tela para experimentar";
+const reduz=matchMedia("(prefers-reduced-motion:reduce)").matches;
+let espera=setTimeout(()=>{if(!reduz)comecar()},7000);
+document.getElementById("repetir").addEventListener("click",()=>{parar();clearTimeout(espera);ir("inicio",1);const n=b.querySelector("svg"),c=n.cloneNode(true);n.replaceWith(c);
+img.style.animation="";areas.style.animation="none";void b.offsetWidth;areas.style.animation="";espera=setTimeout(()=>{if(!reduz)comecar()},7000)});
 }</script>
 <section id="marca"><div><h2>Uma framboesa feita de ícones</h2>
 <p>Cada gomo é um app, no mesmo formato arredondado dos botões da tela inicial. O gomo claro é o que está sendo tocado. O nome usa a Cantarell, a letra que o sistema já usa.</p></div>
