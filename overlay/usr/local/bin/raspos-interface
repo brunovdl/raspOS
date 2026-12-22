@@ -1891,7 +1891,22 @@ class Lume(Pagina):
         self.set_size_request(self.largura, self.BAIXO)
         self.resize(self.largura, self.ALTO)
         self.move(0, BARRA)
-        self.connect("destroy", lambda _w: (setattr(self, "viva", False), teclado("Hide")))
+        # O Onboard avisa quando abre ou fecha, seja pelo campo, pelo ícone da barra ou por ele mesmo
+        sessao = Gio.bus_get_sync(Gio.BusType.SESSION)
+        aviso = sessao.signal_subscribe(None, "org.freedesktop.DBus.Properties", "PropertiesChanged",
+                                        "/org/onboard/Onboard/Keyboard", None, Gio.DBusSignalFlags.NONE,
+                                        lambda *a: self.teclado_mudou(a[5].unpack()[1].get("Visible")))
+
+        def ja_aberto(_s, r):
+            try:
+                if sessao.call_finish(r).unpack()[0]:
+                    self.teclado_mudou(True)
+            except GLib.Error:
+                pass  # sem teclado na tela
+        sessao.call("org.onboard.Onboard", "/org/onboard/Onboard/Keyboard", "org.freedesktop.DBus.Properties", "Get",
+                    GLib.Variant("(ss)", ("org.onboard.Onboard.Keyboard", "Visible")), None,
+                    Gio.DBusCallFlags.NO_AUTO_START, 2000, None, ja_aberto)
+        self.connect("destroy", lambda _w: (setattr(self, "viva", False), sessao.signal_unsubscribe(aviso), teclado("Hide")))
         # Cabeçalho com o avatar; conversa rolável; confirmação e campo de texto embaixo
         self.remove(self.rolagem)
         tudo = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -1923,7 +1938,6 @@ class Lume(Pagina):
         linha.pack_start(botao_icone("preferences-system-symbolic", self.ajustes, "acao", "mini"), False, False, 0)
         linha.pack_start(com_classe(self.campo, "campo-lume"), True, True, 0)
         linha.pack_start(botao_icone("go-next-symbolic", self.enviar, "acao", "principal", "mini"), False, False, 0)
-        self.campo.connect("focus-in-event", lambda *_a: self.compacto(True))
         for w in (self.confirmacao, linha):
             self.rodape.pack_start(w, False, False, 0)
         tudo.pack_start(self.rodape, False, False, 0)
@@ -2038,17 +2052,17 @@ class Lume(Pagina):
             return
         self.campo.set_text("")
         teclado("Hide")
-        self.compacto(False)
         self.situacao.set_text("Mandando…")
         em_segundo_plano(lambda: lume("/mensagem", {"texto": texto}), lambda r: r or self.situacao.set_text(
             "O serviço do Lume não está respondendo."))
 
-    def compacto(self, sim):
-        """Com o teclado aberto, o chat encolhe para o campo ficar à vista."""
-        self.resize(self.largura, self.BAIXO if sim else self.ALTO)
-        if sim:
-            teclado("Show")
-            rola = self.rolagem.get_vadjustment()
+    def teclado_mudou(self, aberto):
+        """O chat encolhe para o teclado caber e volta à tela cheia quando ele fecha; o campo continua com o foco."""
+        if aberto is None or not self.viva:
+            return
+        self.resize(self.largura, self.BAIXO if aberto else self.ALTO)
+        rola = self.rolagem.get_vadjustment()
+        if self.rodape.get_visible():  # na conversa, a última fala fica à vista
             GLib.timeout_add(150, lambda: rola.set_value(rola.get_upper()) and False)
 
     def confirmar(self, sim):

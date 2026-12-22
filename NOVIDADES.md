@@ -1,5 +1,8 @@
 # Novidades
 
+## 1.11.1
+- Lume: ao fechar o teclado da tela, o chat volta a ocupar a tela inteira e o campo continua pronto para digitar. Útil com o comando `tela`, usando o teclado do computador.
+
 ## 1.11.0
 - Arquivos: novo explorador feito para o toque. Segure um arquivo ou pasta para copiar, recortar, colar, renomear, excluir, marcar vários ou ver os detalhes.
 - Excluir manda para a Lixeira, com o botão Desfazer. Colar nunca substitui um arquivo com o mesmo nome: a cópia vira “nome (2)”.
