@@ -92,11 +92,10 @@ def motivo(e):
     if isinstance(e, GLib.Error):
         for codigo, texto in ((Gio.IOErrorEnum.PERMISSION_DENIED, errno.EACCES), (Gio.IOErrorEnum.NO_SPACE, errno.ENOSPC),
                               (Gio.IOErrorEnum.EXISTS, errno.EEXIST), (Gio.IOErrorEnum.NOT_FOUND, errno.ENOENT),
-                              (Gio.IOErrorEnum.READ_ONLY, errno.EROFS), (Gio.IOErrorEnum.BUSY, errno.EBUSY),
-                              (Gio.IOErrorEnum.NOT_AUTHORIZED, errno.EPERM)):
+                              (Gio.IOErrorEnum.READ_ONLY, errno.EROFS), (Gio.IOErrorEnum.BUSY, errno.EBUSY)):
             if e.matches(Gio.io_error_quark(), codigo):
                 return motivo(OSError(texto, ""))
-        return e.message
+        return "sem permissão" if "not authorized" in e.message.lower() else e.message
     return {errno.EACCES: "sem permissão", errno.EPERM: "sem permissão", errno.ENOSPC: "falta espaço no disco",
             errno.EEXIST: "já existe algo com esse nome", errno.ENOENT: "o arquivo não está mais lá",
             errno.EROFS: "o disco só permite leitura", errno.EBUSY: "o disco está em uso",
@@ -650,7 +649,7 @@ class Janela(Gtk.ApplicationWindow):
                 resultado = tarefa(avancou, total)
             except Cancelado:
                 erro = "cancelado"
-            except (OSError, GLib.Error, shutil.Error) as e:
+            except Exception as e:  # noqa: BLE001 — qualquer falha precisa liberar a tela
                 print("trabalho:", repr(e), flush=True)
                 erro = motivo(e)
 

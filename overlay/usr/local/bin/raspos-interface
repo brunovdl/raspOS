@@ -2096,12 +2096,16 @@ class Lume(Pagina):
                  rotulo("Com “não”, o Lume roda tudo como root sem perguntar. Comandos que surgem depois de ler "
                         "a internet sempre pedem confirmação.", "fraco", "pequeno"),
                  botao("Trocar o meu nome", self.pedir_nome, "acao"),
-                 botao("Abrir a memória e o diário do Lume", lambda: abrir(["raspos-arquivos", e.get("pasta", "/")]), "acao"),
+                 botao("Abrir a memória e o diário do Lume", self.abrir_memoria, "acao"),
                  botao("Apagar a conversa", lambda: em_segundo_plano(lambda: lume("/limpar", {}),
                                                                       lambda _r: self.conversa()), "acao"),
                  botao("Voltar", self.conversa, "acao", "principal"))
         self.rodape.hide()
         self.rolagem.get_vadjustment().set_value(0)
+
+    def abrir_memoria(self):
+        abrir(["raspos-arquivos", self.estado.get("pasta", "/")])
+        self.destroy()  # o chat cobre a tela: sai da frente da pasta
 
     # Inteligência: a IA local ou uma de fora, por chave de API
     def tela_ia(self, titulo, *itens, voltar=None):

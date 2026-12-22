@@ -1,5 +1,9 @@
 # Novidades
 
+## 1.11.2
+- Lume: o botão “Abrir a memória e o diário” mostra a pasta. Antes ela abria escondida atrás do chat.
+- Arquivos: quando uma ação não é permitida, o app avisa o motivo e continua funcionando. Antes ele ficava preso em “Excluindo…”.
+
 ## 1.11.1
 - Lume: ao fechar o teclado da tela, o chat volta a ocupar a tela inteira e o campo continua pronto para digitar. Útil com o comando `tela`, usando o teclado do computador.
 
