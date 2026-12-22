@@ -1,5 +1,12 @@
 # Novidades
 
+## 1.10.0
+- Lume com IA de fora, opcional: em Ajustes do Lume > Inteligência, escolha o Groq e o modelo com um toque. As respostas saem em segundos e ele faz tarefas de vários passos.
+- A chave da API entra pelo celular: aponte a câmera para o QR code na tela e cole a chave. Ela fica só no aparelho.
+- Sem internet ou com o limite do Groq esgotado, o Lume volta sozinho para a IA local e avisa.
+- Tela do Pi no computador: no Windows, o comando `tela` abre a tela no navegador, com mouse e teclado, por uma conexão SSH.
+- Segurança: mais comandos sem volta pedem confirmação, chaves e senhas dos interruptores são escondidas da conversa, e sites abertos no navegador não conseguem mandar no Lume.
+
 ## 1.9.0
 - Lume baixa fotos de verdade: peça “baixa uma foto de avião” e ela aparece no chat, com os botões Abrir e Ver na pasta. “Abre a foto” também funciona.
 - Lume também baixa arquivos por um endereço (“baixe https://…”) e avisa quando um comando ou download não deu certo, em vez de dizer que deu.

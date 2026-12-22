@@ -1,0 +1,201 @@
+#!/usr/bin/python3
+"""Mostra a tela do raspOS em uma página, com mouse e teclado, para usar por um túnel SSH.
+
+Uso: raspos-tela <segredo> [porta]. Só atende em 127.0.0.1, no endereço /<segredo>, e termina junto com a
+sessão SSH ou 3 minutos depois de a página ser fechada. No Windows, o tela.cmd do repositório faz tudo.
+"""
+import ctypes
+import json
+import os
+import re
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+os.environ.setdefault("DISPLAY", ":0")
+import gi
+
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk  # noqa: E402
+
+PAGINA = """<!doctype html><html lang=pt-BR><meta charset=utf-8><title>Tela do raspOS</title>
+<style>html,body{margin:0;height:100%;background:#0c0f11;overflow:hidden}
+#t{position:absolute;inset:0;margin:auto;max-width:100%;max-height:100%;user-select:none;touch-action:none;cursor:pointer}
+#k{position:fixed;opacity:0;left:0;top:0;width:1px;height:1px}
+#a{position:fixed;left:0;right:0;bottom:0;padding:.6em;text-align:center;font:16px sans-serif;color:#fff;background:#b83a3a}</style>
+<img id=t draggable=false alt="Tela do raspOS"><textarea id=k autocomplete=off autocapitalize=off spellcheck=false></textarea>
+<p id=a hidden style="margin:0">Sem conexão com o Pi. Rode o comando de novo.</p>
+<script>
+const base=location.pathname,t=document.getElementById('t'),k=document.getElementById('k'),a=document.getElementById('a')
+let n=0,fila=[],indo=false,baixo=false
+async function mandar(){if(indo||!fila.length)return;indo=true;const e=fila;fila=[]
+ try{await fetch(base+'/e',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(e)})}catch{}
+ indo=false;mandar()}
+function ev(...e){const u=fila[fila.length-1];if(e[0]=='m'&&u&&u[0]=='m')fila.pop();fila.push(e);mandar()}
+async function ver(){for(;;){try{const r=await fetch(base+'/q?n='+n);if(!r.ok)throw 0
+  if(r.status==200){n=r.headers.get('X-N');const u=URL.createObjectURL(await r.blob());await new Promise(f=>{t.onload=t.onerror=f;t.src=u});URL.revokeObjectURL(u)
+   if(!t.width_ok){t.width_ok=1;ajuste()}}
+  a.hidden=true}catch{a.hidden=false;await new Promise(f=>setTimeout(f,2000))}}}
+function ajuste(){const e=Math.min(innerWidth/t.naturalWidth,innerHeight/t.naturalHeight);t.style.width=t.naturalWidth*e+'px'}
+onresize=ajuste
+function pos(e){const r=t.getBoundingClientRect();return[Math.round((e.clientX-r.left)/r.width*t.naturalWidth),Math.round((e.clientY-r.top)/r.height*t.naturalHeight)]}
+t.onpointerdown=e=>{e.preventDefault();k.focus();if(e.button)return;t.setPointerCapture(e.pointerId);baixo=true;ev('d',...pos(e))}
+t.onpointermove=e=>{if(baixo)ev('m',...pos(e))}
+t.onpointerup=t.onpointercancel=e=>{if(baixo){baixo=false;ev('u',...pos(e))}}
+t.oncontextmenu=e=>e.preventDefault()
+t.onwheel=e=>{e.preventDefault();ev('r',...pos(e),e.deltaY>0?1:-1)}
+const T={Enter:'Return',Backspace:'BackSpace',Tab:'Tab',Escape:'Escape',Delete:'Delete',ArrowLeft:'Left',ArrowRight:'Right',ArrowUp:'Up',ArrowDown:'Down',Home:'Home',End:'End',PageUp:'Prior',PageDown:'Next'}
+k.onkeydown=e=>{if(e.isComposing)return
+ if(T[e.key]){e.preventDefault();ev('k',T[e.key],e.ctrlKey,e.shiftKey)}
+ else if(e.ctrlKey&&!e.altKey&&/^[a-z]$/i.test(e.key)&&e.key.toLowerCase()!='v'){e.preventDefault();ev('k',e.key.toLowerCase(),true,e.shiftKey)}}
+function texto(){if(k.value){ev('t',k.value);k.value=''}}
+k.oninput=e=>{if(!e.isComposing)texto()};k.oncompositionend=()=>setTimeout(texto)
+k.focus();ver()
+</script></html>"""
+
+
+class Tela:
+    def __init__(self):
+        self.x, self.t = ctypes.CDLL("libX11.so.6"), ctypes.CDLL("libXtst.so.6")
+        self.x.XOpenDisplay.restype = ctypes.c_void_p
+        self.x.XStringToKeysym.restype = self.x.XkbKeycodeToKeysym.restype = ctypes.c_ulong
+        d = self.x.XOpenDisplay(None)
+        if not d:
+            sys.exit("A interface do raspOS não está aberta.")
+        self.d = ctypes.c_void_p(d)
+        self.fundo = Gdk.get_default_root_window()
+        self.trava_imagem, self.trava_toque = threading.Lock(), threading.Lock()
+        self.n, self.cru, self.jpg, self.livre = 0, None, b"", None
+
+    def imagem(self, desde):
+        """(número, JPEG) assim que a tela mudar; (número, None) se nada mudar em 5 s."""
+        fim = time.time() + 5
+        while True:
+            with self.trava_imagem:
+                p = Gdk.pixbuf_get_from_window(self.fundo, 0, 0, self.fundo.get_width(), self.fundo.get_height())
+                cru = p.get_pixels()
+                if cru != self.cru:
+                    self.cru, self.n = cru, self.n + 1
+                    self.jpg = p.save_to_bufferv("jpeg", ["quality"], ["88"])[1]
+                if self.n != desde:
+                    return self.n, self.jpg
+            if time.time() > fim:
+                return self.n, None
+            time.sleep(0.1)
+
+    def tecla(self, codigo, *segurar):
+        for c in segurar:
+            self.t.XTestFakeKeyEvent(self.d, c, 1, 0)
+        self.t.XTestFakeKeyEvent(self.d, codigo, 1, 0)
+        self.t.XTestFakeKeyEvent(self.d, codigo, 0, 0)
+        for c in reversed(segurar):
+            self.t.XTestFakeKeyEvent(self.d, c, 0, 0)
+        self.x.XSync(self.d, 0)
+
+    def codigo(self, nome):
+        return self.x.XKeysymToKeycode(self.d, ctypes.c_ulong(self.x.XStringToKeysym(nome.encode())))
+
+    def letra(self, c):
+        if c == "\n":
+            return self.tecla(self.codigo("Return"))
+        o = ord(c)
+        ks = o if 0x20 <= o <= 0x7e or 0xa0 <= o <= 0xff else 0x01000000 + o
+        k = self.x.XKeysymToKeycode(self.d, ctypes.c_ulong(ks))
+        if k and self.x.XkbKeycodeToKeysym(self.d, k, 0, 0) == ks:
+            return self.tecla(k)
+        if k and self.x.XkbKeycodeToKeysym(self.d, k, 0, 1) == ks:
+            return self.tecla(k, self.codigo("Shift_L"))
+        # Fora do teclado americano (acentos, ç): empresta uma tecla sem uso
+        if not self.livre:
+            self.livre = next((n for n in range(247, 8, -1)
+                               if not any(self.x.XkbKeycodeToKeysym(self.d, n, 0, v) for v in (0, 1))), 247)
+        self.x.XChangeKeyboardMapping(self.d, self.livre, 2, (ctypes.c_ulong * 2)(ks, ks), 1)
+        self.x.XSync(self.d, 0)
+        time.sleep(0.05)
+        self.tecla(self.livre)
+        time.sleep(0.1)  # o app precisa ler a tecla antes de ela mudar de novo
+
+    def evento(self, e):
+        tipo = e[0]
+        if tipo in ("m", "d", "u", "r"):
+            self.t.XTestFakeMotionEvent(self.d, -1, int(e[1]), int(e[2]), 0)
+            if tipo in ("d", "u"):
+                self.t.XTestFakeButtonEvent(self.d, 1, int(tipo == "d"), 0)
+            elif tipo == "r":
+                b = 5 if e[3] > 0 else 4
+                self.t.XTestFakeButtonEvent(self.d, b, 1, 0)
+                self.t.XTestFakeButtonEvent(self.d, b, 0, 0)
+            self.x.XSync(self.d, 0)
+        elif tipo == "t":
+            for c in str(e[1]).replace("\r\n", "\n")[:5000]:
+                self.letra(c)
+        elif tipo == "k":
+            k = self.codigo(str(e[1]))
+            if k:
+                self.tecla(k, *([self.codigo("Control_L")] if e[2] else []), *([self.codigo("Shift_L")] if e[3] else []))
+
+
+def main():
+    if len(sys.argv) < 2 or not re.fullmatch(r"\w{16,64}", sys.argv[1], re.A):
+        print(__doc__)
+        return 1
+    segredo, porta = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 6080
+    tela, visto = Tela(), [time.time()]
+
+    class Pedido(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def mandar(self, codigo, corpo=b"", tipo="text/plain", **extra):
+            self.send_response(codigo)
+            for k, v in {"Content-Type": tipo, "Content-Length": len(corpo), "Cache-Control": "no-store", **extra}.items():
+                self.send_header(k.replace("_", "-"), str(v))
+            self.end_headers()
+            self.wfile.write(corpo)
+
+        def meu(self, resto):
+            visto[0] = time.time()
+            return re.fullmatch(f"/{segredo}{resto}", self.path)
+
+        def do_GET(self):
+            if self.meu(""):
+                return self.mandar(200, PAGINA.encode(), "text/html; charset=utf-8", Referrer_Policy="no-referrer")
+            m = self.meu(r"/q\?n=(\d+)")
+            if m:
+                n, jpg = tela.imagem(int(m.group(1)))
+                return self.mandar(200, jpg, "image/jpeg", X_N=n) if jpg else self.mandar(204)
+            return self.mandar(404)
+
+        def do_POST(self):
+            corpo = self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 100000))
+            if not self.meu("/e"):
+                return self.mandar(404)
+            try:
+                with tela.trava_toque:
+                    for e in json.loads(corpo):
+                        tela.evento(e)
+            except (ValueError, TypeError, IndexError):
+                return self.mandar(400)
+            return self.mandar(200)
+
+        def log_message(self, *_a):
+            pass
+
+    ThreadingHTTPServer.daemon_threads = True
+    try:
+        servidor = ThreadingHTTPServer(("127.0.0.1", porta), Pedido)
+    except OSError:
+        sys.exit("A tela já está aberta em outra janela. Feche a outra e espere um pouco.")
+    threading.Thread(target=servidor.serve_forever, daemon=True).start()
+    print("PRONTO", flush=True)
+    dono = os.getppid()
+    while time.time() - visto[0] < 180 and os.getppid() == dono:
+        time.sleep(1)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(0)

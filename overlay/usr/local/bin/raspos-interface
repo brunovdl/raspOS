@@ -1962,11 +1962,12 @@ class Lume(Pagina):
                 self.balao(m)
         if not self.caixa.get_children():
             self.por(rotulo(f"Oi, {e.get('nome') or 'tudo bem'}! Pode me pedir coisas do Pi, da casa, "
-                            "do tempo, ou só conversar. Eu penso devagar, mas penso direito.", "fraco"))
+                            "do tempo, ou só conversar." + ("" if e.get("ia") else " Eu penso devagar, mas penso direito."), "fraco"))
         self.rosto.set_from_pixbuf(avatar(expressao_lume(e), 18))
         motor = {"ausente": "O motor de IA não está instalado: rode sudo raspos-lume instalar.",
                  "carregando": "Acordando o motor…"}.get(e["motor"])
-        self.situacao.set_text(e.get("ocupado") or motor or "Por aqui, cuidando de tudo")
+        fora = e.get("ia") and f"Por aqui, com o {e['ia']}"
+        self.situacao.set_text(e.get("ocupado") or fora or motor or "Por aqui, cuidando de tudo")
         p = e.get("pendente")
         if (p or {}).get("id") != self.pendente_id:
             self.pendente_id = (p or {}).get("id")
@@ -2069,9 +2070,11 @@ class Lume(Pagina):
         teclado("Hide")
         self.limpar()
         e = self.estado
+        self.situacao.set_text("")
         self.por(rotulo("Ajustes do Lume", "titulo"))
         pede = not e.get("sem_confirmacao")
-        self.por(botao(f"Confirmar ações sem volta: {'sim' if pede else 'não'}",
+        self.por(botao(f"Inteligência: {e.get('ia') or 'local'}", self.inteligencia, "acao"),
+                 botao(f"Confirmar ações sem volta: {'sim' if pede else 'não'}",
                        lambda: self.mudar({"sem_confirmacao": pede}), "acao"),
                  rotulo("Com “não”, o Lume roda tudo como root sem perguntar. Comandos que surgem depois de ler "
                         "a internet sempre pedem confirmação.", "fraco", "pequeno"),
@@ -2082,6 +2085,139 @@ class Lume(Pagina):
                  botao("Voltar", self.conversa, "acao", "principal"))
         self.rodape.hide()
         self.rolagem.get_vadjustment().set_value(0)
+
+    # Inteligência: a IA local ou uma de fora, por chave de API
+    def tela_ia(self, titulo, *itens, voltar=None):
+        """Troca a tela e devolve a vez dela, para respostas atrasadas não desenharem por cima de outra."""
+        self.limpar()
+        self.vez_ia = getattr(self, "vez_ia", 0) + 1
+        self.situacao.set_text("")
+        self.por(rotulo(titulo, "titulo"), *itens)
+        if voltar:
+            self.por(botao("Voltar", voltar, "acao"))
+        self.rodape.hide()
+        self.rolagem.get_vadjustment().set_value(0)
+        return self.vez_ia
+
+    def pedir_ia(self, vez, acao, dados, pronto):
+        """Chama o serviço; pronto(resposta) só roda se a pessoa ainda estiver na mesma tela."""
+        def chegou(r):
+            if self.viva and vez == self.vez_ia and not self.rodape.get_visible():
+                pronto(r or {"ok": False, "erro": "o serviço do Lume não respondeu"})
+        em_segundo_plano(lambda: lume("/ia" + acao, dados, 90), chegou)
+
+    def inteligencia(self):
+        teclado("Hide")
+        em_segundo_plano(lambda: lume("/ia/fechar", {}), lambda _r: None)
+        vez = self.tela_ia("Inteligência do Lume", rotulo("Carregando…", "fraco"), voltar=self.ajustes)
+
+        def pronto(d):
+            if "provedores" not in d:
+                return self.tela_ia("Inteligência do Lume", rotulo(d["erro"], "aviso"), voltar=self.ajustes)
+            local = d["provedor"] == "local"
+            itens = [botao("Local, no próprio Pi" + (" (em uso)" if local else ""), lambda: self.usar_ia("local", ""),
+                           "acao", *(["principal"] if local else [])),
+                     rotulo("Sem internet e sem custo, mas lenta e simples." if d["local"] else
+                            "Ainda não instalada: rode sudo raspos-lume instalar.", "fraco", "pequeno")]
+            for p in d["provedores"]:
+                uso = d["provedor"] == p["id"]
+                itens.append(botao(p["nome"] + (f": {d['modelo'].split('/')[-1]} (em uso)" if uso else
+                                                "" if p["tem_chave"] else ": colocar a chave"),
+                                   lambda p=p: self.modelos_ia(p) if p["tem_chave"] else self.chave_ia(p),
+                                   "acao", *(["principal"] if uso else [])))
+            itens.append(rotulo("Rápida e mais esperta. As suas mensagens, os nomes dos cômodos e o resultado dos comandos "
+                                "vão para a empresa escolhida, e ela pode cobrar pelo uso.", "fraco", "pequeno"))
+            self.tela_ia("Inteligência do Lume", *itens, voltar=self.ajustes)
+        self.pedir_ia(vez, "", None, pronto)
+
+    def chave_ia(self, p):
+        titulo = f"Chave do {p['nome']}"
+        vez = self.tela_ia(titulo, rotulo("Preparando…", "fraco"), voltar=self.inteligencia)
+
+        def pronto(r):
+            if not r["ok"]:
+                return self.tela_ia(titulo, rotulo(f"Não deu: {r['erro']}.", "aviso"),
+                                    botao("Digitar aqui", lambda: self.digitar_chave(p), "acao"), voltar=self.inteligencia)
+            linha = Gtk.Box(spacing=8)
+            try:
+                png = subprocess.run(["qrencode", "-t", "PNG", "-s", "4", "-m", "3", "-o", "-", r["url"]],
+                                     capture_output=True, check=True, timeout=10).stdout
+                leitor = GdkPixbuf.PixbufLoader()
+                leitor.write(png)
+                leitor.close()
+                linha.pack_start(Gtk.Image.new_from_pixbuf(leitor.get_pixbuf()), False, False, 0)
+            except (OSError, subprocess.SubprocessError, GLib.Error) as e:
+                print("qr:", e, flush=True)
+            lado = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5, valign=Gtk.Align.CENTER)
+            for w in (rotulo("Aponte a câmera do celular, no mesmo Wi-Fi, e cole a chave lá.", "titulo"),
+                      rotulo(f"Crie a chave em {p['site']}", "fraco", "pequeno"),
+                      rotulo("A página vale por 10 minutos.", "fraco", "pequeno"),
+                      botao("Digitar aqui", lambda: self.digitar_chave(p), "acao")):
+                lado.pack_start(w, False, False, 0)
+            linha.pack_start(lado, True, True, 0)
+            minha = self.tela_ia(titulo, linha, voltar=self.inteligencia)
+
+            def olhar():
+                if not self.viva or minha != self.vez_ia:
+                    return False
+
+                def viu(d):
+                    if "provedores" not in d or d["esperando"]:
+                        return
+                    if any(x["id"] == p["id"] and x["tem_chave"] for x in d["provedores"]):
+                        self.modelos_ia(p)
+                    else:
+                        self.tela_ia(titulo, rotulo("O tempo da página acabou.", "aviso"),
+                                     botao("Mostrar o código de novo", lambda: self.chave_ia(p), "acao", "principal"),
+                                     voltar=self.inteligencia)
+                self.pedir_ia(minha, "", None, viu)
+                return True
+            GLib.timeout_add_seconds(2, olhar)
+        self.pedir_ia(vez, "/celular", {"provedor": p["id"]}, pronto)
+
+    def digitar_chave(self, p):
+        campo = Gtk.Entry(placeholder_text="Chave da API", visibility=False, input_purpose=Gtk.InputPurpose.PASSWORD)
+        campo.connect("button-press-event", lambda *_a: teclado("Show"))
+        aviso = rotulo("", "aviso")
+
+        def salvar(*_a):
+            teclado("Hide")
+            aviso.set_text("Testando a chave…")
+            self.pedir_ia(vez, "/chave", {"provedor": p["id"], "chave": campo.get_text()},
+                          lambda r: self.modelos_ia(p) if r["ok"] else aviso.set_text(f"Não deu: {r['erro']}."))
+        campo.connect("activate", salvar)
+        vez = self.tela_ia(f"Chave do {p['nome']}", campo, botao("Guardar", salvar, "acao", "principal"), aviso,
+                           voltar=self.inteligencia)
+
+    def modelos_ia(self, p):
+        titulo = f"Modelos do {p['nome']}"
+        vez = self.tela_ia(titulo, rotulo("Buscando a lista…", "fraco"), voltar=self.inteligencia)
+
+        def apagar():
+            dados = {"provedor": p["id"]}
+            self.pedir_ia(self.vez_ia, "/apagar", dados, lambda _r: self.inteligencia())
+
+        def pronto(r):
+            itens = [] if r["ok"] else [rotulo(f"Não deu: {r['erro']}.", "aviso")]
+            for m in r.get("modelos", []):
+                extra = [f"{m['contexto'] // 1000} mil tokens"] if m["contexto"] else []
+                extra = (["recomendado"] if m["recomendado"] else []) + extra
+                b = botao(m["id"].split("/")[-1] + (f"  ·  {', '.join(extra)}" if extra else ""),
+                          lambda m=m: self.usar_ia(p["id"], m["id"]), "acao", *(["principal"] if m["recomendado"] else []))
+                b.get_child().set_ellipsize(Pango.EllipsizeMode.END)
+                itens.append(b)
+            if r["ok"] and not r["modelos"]:
+                itens.append(rotulo("Essa chave não tem nenhum modelo de conversa.", "aviso"))
+            self.tela_ia(titulo, *itens, botao("Trocar a chave", lambda: self.chave_ia(p), "acao"),
+                         botao("Apagar a chave deste aparelho", apagar, "acao", "perigo"), voltar=self.inteligencia)
+        self.pedir_ia(vez, "/modelos", {"provedor": p["id"]}, pronto)
+
+    def usar_ia(self, provedor, modelo):
+        nome = modelo.split("/")[-1] or "a IA local"
+        vez = self.tela_ia("Inteligência do Lume", rotulo(f"Testando {nome}…", "fraco"), voltar=self.inteligencia)
+        self.pedir_ia(vez, "/usar", {"provedor": provedor, "modelo": modelo}, lambda r: self.inteligencia() if r["ok"] else
+                      self.tela_ia("Inteligência do Lume", rotulo(f"{nome} não serviu: {r['erro']}.", "aviso"),
+                                   voltar=self.inteligencia))
 
     def mudar(self, dados):
         em_segundo_plano(lambda: lume("/config", dados), lambda _r: GLib.timeout_add(

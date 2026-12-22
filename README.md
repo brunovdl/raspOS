@@ -64,9 +64,20 @@ sudo raspos-lume instalar
 sudo systemctl restart raspos-lume
 ```
 
+Ou use uma IA de fora, mais rápida e esperta: em **Ajustes do Lume > Inteligência > Groq**, aponte o celular para o QR code, cole a [chave da API](https://console.groq.com/keys) e escolha o modelo. As mensagens, os nomes dos cômodos e o resultado dos comandos vão para a empresa escolhida. A chave fica em `/var/lib/raspos/lume-chaves.json`, que só o root lê. Sem internet, o Lume volta para a IA local.
+
 - Acompanhar o que ele faz: `sudo raspos-lume ver`
 - Memória, diário e artigos: `/mnt/armazenamento/lume` (se houver um SSD montado ali) ou `/var/lib/raspos/lume`
 - O Lume roda como root. Comandos sem volta pedem confirmação na tela (dá para desligar nos ajustes dele), e todo comando fica no diário.
+
+## Ver a tela pelo computador
+No Windows, na pasta deste repositório:
+
+```
+.\tela
+```
+
+A tela do Pi abre no navegador, com mouse e teclado. Na primeira vez ele pergunta o IP; para trocar, `.\tela 192.168.0.10`. A imagem passa por um túnel SSH (usa a chave `~/.ssh/raspos`, se existir, ou pede a senha do root) e nenhuma porta nova fica aberta na rede.
 
 ## Memória extra
 **Ajustes > Memória extra** cria um arquivo de troca de 512 MB ou 1 GB em `/var/swap-raspos`, usado só depois da memória comprimida (zram). Por SSH: `sudo raspos-ctl memoria 512` (ou `0` para desligar).
