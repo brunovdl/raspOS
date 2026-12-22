@@ -6,3 +6,4 @@ image/webp=raspos-fotos.desktop
 image/bmp=raspos-fotos.desktop
 application/pdf=chromium.desktop
 inode/directory=raspos-arquivos.desktop
+x-scheme-handler/mailto=raspos-email.desktop

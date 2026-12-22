@@ -98,6 +98,8 @@ def ocultar(texto):
     segredos = list(chaves().values())
     for a in ler_json("/var/lib/raspos/casa/aparelhos.json", []):
         segredos.append(a.get("key", ""))
+    for c in ler_json("/home/dietpi/.local/share/raspos-email/contas.json", []):
+        segredos.append(c.get("senha", ""))
     for s in segredos:
         if len(s) >= 8:
             texto = texto.replace(s, "•••")

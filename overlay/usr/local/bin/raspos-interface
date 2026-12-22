@@ -96,6 +96,7 @@ APPS = [
     ("Casa", "raspos-casa-symbolic", "laranja", "casa"),
     ("Tempo", "weather-few-clouds-symbolic", "azul", "tempo"),
     ("Internet", "web-browser-symbolic", "azul", ["chromium"]),
+    ("Email", "mail-unread-symbolic", "turquesa", ["raspos-email"]),
     ("Arquivos", "folder-symbolic", "laranja", ["raspos-arquivos"]),
     ("Terminal", "utilities-terminal-symbolic", "cinza", [TERMINAL]),
     ("Texto", "accessories-text-editor-symbolic", "verde", ["mousepad"]),
@@ -113,6 +114,8 @@ SISTEMA = [
 ]
 ICONES = {nome: (icone, cor) for nome, icone, cor, _ in APPS + SISTEMA}
 ICONES["Atualizar o raspOS"] = ICONES["Ajustes"]
+EMAIL = os.path.expanduser("~/.local/share/raspos-email")  # contas e aviso de mensagem nova
+EMAIL_A_CADA = 300
 INICIO = "/var/lib/raspos/inicio.json"  # ordem e ícones retirados da tela inicial
 SEM_USO = "/var/lib/raspos/barra-sem-uso"  # existe quando o uso do sistema não deve aparecer na barra
 # Já estão na lista acima ou não fazem sentido no menu
@@ -122,7 +125,7 @@ OCULTOS = {"chromium.desktop", "pcmanfm.desktop", "lxterminal.desktop", "org.xfc
            "mpv.desktop", "gpicview.desktop", "lxsession-default-apps.desktop", "libfm-pref-apps.desktop"}
 
 # Classe da janela -> nome do app na tela inicial
-NOMES = {"chromium": "Internet", "raspos-arquivos": "Arquivos", "pcmanfm": "Arquivos", "lxterminal": "Terminal", "mousepad": "Texto",
+NOMES = {"chromium": "Internet", "raspos-email": "Email", "raspos-arquivos": "Arquivos", "pcmanfm": "Arquivos", "lxterminal": "Terminal", "mousepad": "Texto",
          "galculator": "Calculadora", "lxtask": "Tarefas", "raspos-fotos": "Fotos", "gpicview": "Fotos"}
 
 
@@ -133,7 +136,7 @@ def nome_janela(w):
         return app or titulo
     for fim in (" - Chromium", " - Mousepad"):
         titulo = titulo.removesuffix(fim)
-    if titulo.lower() in NOMES or titulo == "Visualizador de imagens":
+    if titulo.lower() in NOMES or titulo in (app, "") or titulo == "Visualizador de imagens":
         return app
     return f"{app}: {titulo}"
 
@@ -337,6 +340,8 @@ class Barra(Gtk.Window):
         caixa.pack_start(self.janelas, False, False, 0)
         self.titulo = com_classe(Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END), "titulo")
         caixa.pack_start(self.titulo, True, True, 4)
+        self.vao = Gtk.Box(no_show_all=True)  # no lugar do título, segura os botões da direita no canto
+        caixa.pack_start(self.vao, True, True, 0)
         conteudo = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
         self.linhas_uso = [com_classe(Gtk.Label(xalign=0, width_chars=12), "uso") for _ in range(2)]
         for l in self.linhas_uso:
@@ -344,6 +349,14 @@ class Barra(Gtk.Window):
         self.uso = icone(conteudo, lambda: abrir(["lxtask"]), "Uso do sistema")
         self.cpu_antes = (0, 0)
         caixa.pack_start(self.uso, False, False, 2)
+        carta = Gtk.Box(spacing=2, valign=Gtk.Align.CENTER)
+        carta.pack_start(Gtk.Image.new_from_icon_name("mail-unread-symbolic", Gtk.IconSize.LARGE_TOOLBAR), False, False, 0)
+        self.cartas = com_classe(Gtk.Label(), "temp-barra")
+        carta.pack_start(self.cartas, False, False, 0)
+        carta.show_all()
+        self.carta = com_classe(icone(carta, lambda: abrir(["raspos-email"]), "Email novo"), "estreito")
+        self.carta.set_no_show_all(True)  # só aparece com mensagem nova
+        caixa.pack_start(self.carta, False, False, 4)
         tempo = Gtk.Box(spacing=2, valign=Gtk.Align.CENTER)
         self.tempo_icone = Gtk.Image.new_from_icon_name("weather-few-clouds-symbolic", Gtk.IconSize.MENU)
         self.tempo_texto = com_classe(Gtk.Label(label="--°"), "temp-barra")
@@ -379,6 +392,34 @@ class Barra(Gtk.Window):
         GLib.timeout_add_seconds(5, lambda: self.buscar_tempo() and False)
         GLib.timeout_add_seconds(TEMPO_A_CADA, self.buscar_tempo)
         GLib.timeout_add_seconds(2, self.vigiar_lume)
+        os.makedirs(EMAIL, mode=0o700, exist_ok=True)
+        self.vigia_email = Gio.File.new_for_path(EMAIL).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, None)
+        self.vigia_email.connect("changed", lambda *_a: self.mostrar_cartas())
+        self.mostrar_cartas()
+        GLib.timeout_add_seconds(20, lambda: self.buscar_cartas() and False)
+        GLib.timeout_add_seconds(EMAIL_A_CADA, self.buscar_cartas)
+
+    # Email
+    def buscar_cartas(self):
+        """Um processo curto procura mensagens novas e grava o aviso; sem conta conectada, nada roda."""
+        if ler_json(f"{EMAIL}/contas.json"):
+            def verificar():
+                try:
+                    subprocess.run(["nice", "python3", "/usr/local/lib/raspos/correio.py", "verificar"], timeout=240, check=False)
+                except (OSError, subprocess.SubprocessError) as e:
+                    print("email:", e, flush=True)
+            em_segundo_plano(verificar, lambda _r: None)
+        return True
+
+    def mostrar_cartas(self):
+        d = ler_json(f"{EMAIL}/avisos.json") or {}
+        n = d.get("novas", 0)
+        self.cartas.set_text(str(min(n, 99)))
+        self.carta.set_visible(n > 0)
+        self.vao.set_visible(n > 0)
+        self.titulo.set_visible(n == 0)
+        self.tempo.set_visible(n == 0)  # com um app aberto não cabe tudo na barra: o tempo cede o lugar até a pessoa ver
+        self.carta.get_accessible().set_name(f"{n} email novo. {d.get('ultima', '')}" if n == 1 else f"{n} emails novos. {d.get('ultima', '')}")
 
     # Lume
     def alternar_lume(self):

@@ -12,6 +12,7 @@ DietPi (Debian 13) com interface de toque em português para telas de 3,5" (480x
 
 - **Lume:** assistente em português que mora na barra. Responde, roda comandos, baixa arquivos e avisa quando algo vai mal. A IA roda no próprio Pi ou, se você quiser, no Groq.
 - **Casa:** luzes e ventiladores Smart Life (Tuya) pela rede local, sem depender da internet.
+- **Email:** Gmail, Yahoo, iCloud e outros provedores com IMAP em uma Entrada só, com anexos, busca e aviso na barra.
 - **Arquivos e Fotos:** explorador e visualizador próprios, feitos para o dedo. Segurar um arquivo abre o menu dele.
 - **Tempo:** previsão por hora e por dia, com a temperatura de agora sempre na barra.
 - **RaspOStore:** o catálogo do DietPi com descrições em português, instalação com um toque e barra de progresso.
@@ -19,7 +20,7 @@ DietPi (Debian 13) com interface de toque em português para telas de 3,5" (480x
 
 | ![Lume](docs/telas/35-lume.png)<br>Lume | ![Casa](docs/telas/29-casa.png)<br>Casa | ![Tempo](docs/telas/39-tempo.png)<br>Tempo |
 | :---: | :---: | :---: |
-| ![Arquivos](docs/telas/42-arquivos-menu.png)<br>Arquivos | ![Fotos](docs/telas/18-fotos.png)<br>Fotos | ![RaspOStore](docs/telas/20-loja.png)<br>RaspOStore |
+| ![Email](docs/telas/54-email.png)<br>Email | ![Arquivos](docs/telas/42-arquivos-menu.png)<br>Arquivos | ![RaspOStore](docs/telas/20-loja.png)<br>RaspOStore |
 
 Todas as telas estão no [site](https://brunovdl.github.io/raspOS/#todas), que também tem uma simulação para tocar. As capturas são de um Raspberry Pi 3B+ real, com nomes, redes e fotos de exemplo.
 
@@ -27,7 +28,7 @@ Todas as telas estão no [site](https://brunovdl.github.io/raspOS/#todas), que t
 
 | App | Origem |
 | --- | --- |
-| Tela inicial, Ajustes, Casa, Tempo, Lume, RaspOStore, Arquivos, Fotos | Próprios do raspOS (Python e GTK 3) |
+| Tela inicial, Ajustes, Casa, Tempo, Lume, RaspOStore, Email, Arquivos, Fotos | Próprios do raspOS (Python e GTK 3) |
 | Internet, Terminal, Texto, Calculadora, Tarefas | Chromium, LXTerminal, Mousepad, Galculator e LXTask |
 | Teclado na tela | Onboard, com um ajuste para os acentos e símbolos |
 
@@ -58,6 +59,18 @@ curl -LO https://github.com/brunovdl/raspOS/releases/download/v1.1.1/raspos_1.1.
 sudo apt install ./raspos_1.1.1_all.deb
 sudo reboot
 ```
+
+## Email
+Lê, responde, encaminha, busca, arquiva e exclui, com anexos e rascunhos. Segurar uma mensagem abre as opções dela.
+
+| ![Mensagem](docs/telas/55-email-mensagem.png)<br>Mensagem | ![Escrever](docs/telas/57-email-escrever.png)<br>Escrever | ![Conectar](docs/telas/58-email-conectar.png)<br>Conectar |
+| :---: | :---: | :---: |
+
+- Gmail, Yahoo e iCloud pedem uma **senha de app**: o QR code na tela abre a página que cria a senha. Nos outros provedores, o raspOS procura os servidores sozinho ou você digita os endereços.
+- Outlook e Hotmail ainda não funcionam: a Microsoft exige o login pelo site dela. Chega em uma próxima versão.
+- As contas e senhas ficam em `~/.local/share/raspos-email/contas.json`, sem criptografia, num arquivo que só o usuário `dietpi` e o root leem.
+- As mensagens recentes ficam guardadas em `~/.cache/raspos-email` (até 150 MB) e abrem sem internet.
+- O aviso na barra procura mensagens novas a cada 5 minutos.
 
 ## Arquivos e Fotos
 Segure um arquivo ou pasta para copiar, recortar, colar, renomear, excluir, marcar vários ou ver os detalhes. Segurar num espaço vazio, ou tocar nos três pontos, abre o menu da pasta.

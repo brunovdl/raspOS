@@ -66,9 +66,9 @@ nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:clamp(20px,3vw,40px)}na
 @media(max-width:760px){.hero,.duo,.lado{grid-template-columns:minmax(0,1fr)}.var{grid-template-columns:repeat(2,minmax(0,1fr))}.logos{grid-template-columns:minmax(0,1fr)}.cores{grid-template-columns:repeat(2,minmax(0,1fr))}.cores div{padding-top:32px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.tela *{animation:none!important}}
 </style></head><body>
-<header><nav><a href="#lume">Lume</a><a href="#casa">Casa</a><a href="#tempo">Tempo</a><a href="#arquivos">Arquivos</a><a href="#loja">RaspOStore</a><a href="#novidades">Novidades</a><a href="#instalar">Instalar</a><a href="#todas">Telas</a><a href="#marca">Marca</a></nav>
+<header><nav><a href="#lume">Lume</a><a href="#casa">Casa</a><a href="#tempo">Tempo</a><a href="#email">Email</a><a href="#arquivos">Arquivos</a><a href="#loja">RaspOStore</a><a href="#novidades">Novidades</a><a href="#instalar">Instalar</a><a href="#todas">Telas</a><a href="#marca">Marca</a></nav>
 <div class="hero"><div><h1>O Raspberry Pi na ponta do dedo</h1>
-<p>O raspOS é um sistema em português para o Raspberry Pi 3B+ com tela de toque de 3,5 polegadas. Tem um assistente que mora na barra, controla as luzes da casa, organiza arquivos e fotos com o dedo, instala apps com um toque e recebe novidades sem regravar o cartão.</p>
+<p>O raspOS é um sistema em português para o Raspberry Pi 3B+ com tela de toque de 3,5 polegadas. Tem um assistente que mora na barra, controla as luzes da casa, lê e envia email, organiza arquivos e fotos com o dedo, instala apps com um toque e recebe novidades sem regravar o cartão.</p>
 <a class="bt" href="#instalar">Baixar o raspOS</a>
 <button id="repetir">Ver a abertura de novo</button></div>
 <div><div class="pi"><div class="tela" id="boot" aria-label="Simulação do raspOS: toque na tela para usar">
@@ -93,6 +93,13 @@ nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:clamp(20px,3vw,40px)}na
 <section id="tempo" class="pale"><div><h2>Tempo: a previsão sempre à vista</h2><p>A temperatura de agora fica na barra, com um ícone que muda com o clima. No app, a previsão das próximas horas e dos próximos dias. O local vem da rede ou da cidade que você escolher.</p></div>
 <div class="duo"><figure><div class="tela"><img src="docs/telas/39-tempo.png" alt="Tempo com 28 graus e garoa, previsão por hora e por dia" style="animation:none"></div><figcaption><b>Agora, por hora e por dia</b>Chance de chuva em cada hora</figcaption></figure>
 <figure><div class="tela"><img src="docs/telas/40-tempo-local.png" alt="Escolha do local da previsão: pela rede ou por uma cidade" style="animation:none"></div><figcaption><b>Você escolhe o local</b>Automático pela rede ou qualquer cidade</figcaption></figure></div></section>
+
+<section id="email"><div class="lado"><div><h2>Email: todas as contas em uma Entrada só</h2>
+<p>Um app de email feito do zero para a tela pequena. Conecta com Gmail, Yahoo, iCloud e outros provedores com IMAP. O Outlook e o Hotmail chegam em uma próxima versão.</p>
+<ol class="passos"><li><b>Conecte</b> com uma senha de app: o QR code abre no celular a página que cria a senha.</li><li><b>Leia, responda e busque.</b> Segurar uma mensagem abre as opções dela, e excluir tem Desfazer.</li><li><b>Fique tranquilo com os links:</b> o endereço de verdade aparece antes de abrir, e as imagens da internet ficam bloqueadas.</li></ol></div>
+<div class="pi"><div class="tela"><img src="docs/telas/54-email.png" alt="Entrada do Email com mensagens de exemplo, as não lidas em negrito" style="animation:none"></div></div></div>
+<div class="duo"><figure><div class="tela"><img src="docs/telas/55-email-mensagem.png" alt="Mensagem aberta com um anexo e os botões Responder, Arquivar e Excluir" style="animation:none"></div><figcaption><b>Leitura</b>As mensagens recentes abrem sem internet</figcaption></figure>
+<figure><div class="tela"><img src="docs/telas/58-email-conectar.png" alt="Conectar o Gmail, com um QR code para criar a senha de app no celular" style="animation:none"></div><figcaption><b>Conectar</b>A senha fica guardada só no aparelho</figcaption></figure></div></section>
 
 <section id="arquivos"><div class="lado"><div><h2>Arquivos e Fotos: feitos para o dedo, não para o mouse</h2>
 <p>O raspOS tem o próprio explorador de arquivos e o próprio visualizador de fotos, desenhados para a tela pequena.</p>
@@ -147,7 +154,7 @@ nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:clamp(20px,3vw,40px)}na
 <a class="bt" href="https://github.com/brunovdl/raspOS/releases/latest/download/raspOS.img.xz">Baixar o raspOS {{VERSAO}}</a><p class="nota">A senha inicial é <b>dietpi</b>. Troque em Ajustes antes de usar em rede pública.</p></div>
 <div><h3>Atualizar</h3><ol class="passos"><li>Conecte o aparelho à internet.</li><li>Abra <b>Ajustes</b> e toque em <b>Atualizar o raspOS</b>.</li><li>Toque em <b>Atualizar agora</b>. A interface reabre sozinha.</li></ol><p class="nota">Não precisa gravar o cartão de novo. Vale da versão 1.1.0 em diante; na 1.0.0, siga o <a href="https://github.com/brunovdl/raspOS#atualizar-um-aparelho">guia de atualização</a>.</p></div></div></section>
 
-<section class="gal pale" id="todas"><div><h2>Todas as telas</h2><p>Versão {{VERSAO}}, capturada em um Raspberry Pi 3B+ real, em 480x320. Os nomes de rede, os IPs, a conversa, a cidade, os arquivos e as fotos são exemplos.</p></div><div id="telas"></div></section>
+<section class="gal pale" id="todas"><div><h2>Todas as telas</h2><p>Versão {{VERSAO}}, capturada em um Raspberry Pi 3B+ real, em 480x320. Os nomes de rede, os IPs, a conversa, os emails, a cidade, os arquivos e as fotos são exemplos.</p></div><div id="telas"></div></section>
 <script>{
 const G=[["Início e janelas",[["01-inicio","Tela inicial"],["31-menu","Menu do raspOS, no logo"],["27-personalizar","Personalizar a tela inicial"],["28-adicionar","Trazer um ícone de volta"],["16-abertos","Apps abertos"],["19-teclado","Teclado virtual"]]],
 ["Conexão, som e energia",[["03-wifi","Wi-Fi"],["04-wifi-senha","Senha do Wi-Fi"],["05-som","Som"],["06-energia","Desligar"]]],
@@ -155,6 +162,7 @@ const G=[["Início e janelas",[["01-inicio","Tela inicial"],["31-menu","Menu do 
 ["Lume",[["35-lume","Conversa com o Lume"],["36-lume-confirmar","Confirmação de um comando"],["37-lume-aviso","Aviso do Lume"],["53-lume-foto","Foto baixada pelo Lume"],["38-lume-ajustes","Ajustes do Lume"],["50-lume-inteligencia","Escolher a inteligência"],["52-lume-chave","Chave pelo celular"],["51-lume-modelos","Modelos do Groq"]]],
 ["Tempo",[["39-tempo","Tempo"],["40-tempo-local","Local da previsão"]]],
 ["Arquivos e Fotos",[["13-arquivos","Pasta pessoal"],["41-arquivos-pasta","Pasta com fotos"],["42-arquivos-menu","Menu ao segurar um arquivo"],["43-arquivos-colar","Colar em outra pasta"],["44-arquivos-marcar","Marcar vários"],["45-arquivos-desfazer","Desfazer a exclusão"],["46-arquivos-renomear","Renomear"],["47-arquivos-detalhes","Detalhes"],["48-arquivos-locais","Locais"],["49-fotos-galeria","Galeria de fotos"],["18-fotos","Foto em tela cheia"]]],
+["Email",[["54-email","Entrada"],["55-email-mensagem","Mensagem com anexo"],["56-email-menu","Menu ao segurar uma mensagem"],["57-email-escrever","Escrever"],["58-email-conectar","Conectar o Gmail"]]],
 ["Casa",[["29-casa","Casa"],["30-casa-comodo","Cômodo e velocidade do ventilador"]]],
 ["RaspOStore",[["20-loja","Loja de apps"],["25-loja-categoria","Categoria"],["26-loja-app","Página do app"],["34-loja-instalando","Instalando um app"]]],
 ["Programas",[["22-internet","Internet"],["12-terminal","Terminal"],["14-texto","Texto"],["15-calc","Calculadora"],["17-tarefas","Tarefas"]]]];
@@ -162,7 +170,7 @@ document.getElementById("telas").innerHTML=G.map(([g,l])=>`<h3>${g}</h3><div cla
 /* Simulação do raspOS com telas reais capturadas no Pi: áreas de toque e um passeio automático */
 const X=[455,0,25,32,"inicio"],XL=[438,38,42,26,"inicio"],LOGO=[0,0,40,34,"menu"],LUME=[44,0,40,34,"lume"],CLIMA=[284,0,52,34,"tempo"];
 const T={
-inicio:{a:[LOGO,LUME,CLIMA,[30,44,68,88,"casa"],[146,44,68,88,"tempo"],[30,238,68,82,"loja"],[380,44,72,88,"arquivos"]],l:"Tela inicial: toque num app, no logo ou no rostinho do Lume"},
+inicio:{a:[LOGO,LUME,CLIMA,[30,44,68,88,"casa"],[146,44,68,88,"tempo"],[380,44,72,88,"email"],[30,141,68,88,"arquivos"],[146,238,72,82,"loja"]],l:"Tela inicial: toque num app, no logo ou no rostinho do Lume"},
 menu:{a:[[0,40,200,36,"inicio"],[0,200,200,36,"ajustes"],[200,34,280,286,"inicio"],[0,76,200,120,"inicio"],[0,250,200,40,"inicio"]],l:"O menu do logo: tela inicial, Wi-Fi, som, tarefas, ajustes e desligar"},
 lume:{a:[XL,LOGO,LUME,[30,286,420,30,"lume-confirmar"],[430,286,50,30,"lume-confirmar"]],l:"O Lume responde sobre o Pi, o tempo e o mundo. Toque no campo para pedir algo"},
 "lume-confirmar":{a:[XL,LOGO,[12,260,224,26,"lume"],[242,260,228,26,"lume-feito"]],l:"Você pediu: “Apague a pasta fotos-velhas”. Comandos sem volta pedem confirmação"},
@@ -173,14 +181,16 @@ casa:{a:[X,LOGO,LUME,[14,130,216,66,"casa-cozinha"],[368,42,106,48,"casa-tudo"]]
 tempo:{a:[X,LOGO,LUME],l:"Tempo: agora, por hora e pelos próximos dias. A temperatura também fica na barra"},
 loja:{a:[X,LOGO,LUME,[8,258,464,50,"loja-app"]],l:"RaspOStore: mais de 200 apps em português. Toque em Música e vídeo"},
 "loja-app":{a:[X,LOGO,LUME,[8,44,50,52,"loja"]],l:"Cada app tem descrição e um botão Instalar, com barra de progresso"},
+email:{a:[X,LOGO,LUME,[0,84,480,42,"email-mensagem"]],l:"Email: as suas contas em uma Entrada só. Toque na primeira mensagem"},
+"email-mensagem":{a:[X,LOGO,LUME,[4,40,46,38,"email"]],l:"Responder, arquivar ou excluir, com anexos e Desfazer"},
 arquivos:{a:[X,LOGO,LUME,[188,84,90,84,"arquivos-pasta"]],l:"Arquivos: a pasta pessoal. Toque em Imagens"},
 "arquivos-pasta":{a:[X,LOGO,LUME,[4,42,46,36,"arquivos"],[8,84,460,90,"arquivos-menu"]],l:"Segure um arquivo para abrir o menu dele"},
 "arquivos-menu":{a:[X,LOGO,LUME,[30,128,104,62,"arquivos-colar"],[0,270,480,50,"arquivos-pasta"]],l:"Copiar, recortar, renomear, excluir… Toque em Copiar"},
 "arquivos-colar":{a:[X,LOGO,LUME,[188,84,90,84,"arquivos-pasta"]],l:"Vá até a pasta de destino e toque em Colar aqui"},
 ajustes:{a:[X,LOGO,LUME],l:"Ajustes: atualizar o sistema, calibrar o toque, girar a tela e mais"}};
-const PASSEIO=[[64,16],[200,300],[355,272],[459,50],[64,86],[120,162],[420,66],[467,12],[178,86],[467,12],[415,80],[232,110],[140,110],[82,159],[467,12],[20,16],[100,218],[467,12],[64,280],[240,283],[30,70],[467,12]];
+const PASSEIO=[[64,16],[200,300],[355,272],[459,50],[64,86],[120,162],[420,66],[467,12],[178,86],[467,12],[415,80],[200,105],[467,12],[64,180],[232,110],[140,110],[82,159],[467,12],[20,16],[100,218],[467,12],[178,280],[240,283],[30,70],[467,12]];
 const b=document.getElementById("boot"),img=document.getElementById("demo"),areas=document.getElementById("areas"),dedo=document.getElementById("dedo"),leg=document.getElementById("legenda");
-const TELA={arquivos:"telas/13-arquivos","arquivos-pasta":"telas/41-arquivos-pasta","arquivos-menu":"telas/42-arquivos-menu","arquivos-colar":"telas/43-arquivos-colar"},foto=k=>`docs/${TELA[k]||"demo/"+k}.png`;
+const TELA={email:"telas/54-email","email-mensagem":"telas/55-email-mensagem",arquivos:"telas/13-arquivos","arquivos-pasta":"telas/41-arquivos-pasta","arquivos-menu":"telas/42-arquivos-menu","arquivos-colar":"telas/43-arquivos-colar"},foto=k=>`docs/${TELA[k]||"demo/"+k}.png`;
 Object.keys(T).forEach(k=>{new Image().src=foto(k)});
 let atual="inicio",tour=null,passo=0;
 function ir(k,inicio){atual=k;img.src=foto(k);if(!inicio)img.style.animation="none";leg.textContent=T[k].l;

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Email
+Exec=raspos-email %u
+Icon=mail-unread
+NoDisplay=true
+MimeType=x-scheme-handler/mailto;

@@ -1,5 +1,12 @@
 # Novidades
 
+## 1.12.0
+- Email: app novo, feito para o raspOS. Lê, responde, encaminha, busca, arquiva e exclui, com anexos, rascunhos e várias contas em uma Entrada só.
+- Conecta com Gmail, Yahoo, iCloud e outros provedores com IMAP. O Outlook e o Hotmail chegam em uma próxima versão.
+- Segurar uma mensagem abre as opções dela. Excluir e arquivar têm Desfazer.
+- As mensagens recentes ficam guardadas no aparelho e abrem sem internet. Imagens da internet ficam bloqueadas, e um link mostra o endereço de verdade antes de abrir.
+- Um envelope aparece na barra quando chega email novo.
+
 ## 1.11.2
 - Lume: o botão “Abrir a memória e o diário” mostra a pasta. Antes ela abria escondida atrás do chat.
 - Arquivos: quando uma ação não é permitida, o app avisa o motivo e continua funcionando. Antes ele ficava preso em “Excluindo…”.

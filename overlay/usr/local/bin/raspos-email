@@ -1,0 +1,1133 @@
+#!/usr/bin/python3
+"""Email do raspOS: ler, responder e escrever em telas pequenas de toque.
+
+Uso: raspos-email [mailto:endereço]
+"""
+import datetime
+import mimetypes
+import os
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402
+
+sys.path.insert(0, "/usr/local/lib/raspos")
+import correio  # noqa: E402
+
+CASA = os.path.expanduser("~")
+PAGINA = 40           # mensagens por vez
+A_CADA = 120          # segundos entre buscas com a lista aberta
+DESFAZER = 5          # segundos para desistir de excluir ou arquivar
+SO_SALVA = (".desktop", ".sh", ".html", ".htm", ".xhtml", ".svg", ".deb", ".exe", ".py", ".js", ".run", ".appimage")
+FOTOS = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp")
+MESES = "jan fev mar abr mai jun jul ago set out nov dez".split()
+CORES = ("roxo", "verde", "laranja", "turquesa", "cinza", "azul")
+PASTAS = (("entrada", "mail-unread-symbolic"), ("estrela", "starred-symbolic"), ("enviados", "mail-send-symbolic"),
+          ("rascunhos", "document-edit-symbolic"), ("arquivo", "folder-symbolic"), ("lixeira", "user-trash-symbolic"),
+          ("spam", "mail-mark-junk-symbolic"))
+CSS = b"""
+window, .fundo, list, textview, textview text { background: #14181c; color: #edeff1; }
+button { border: none; box-shadow: none; background: #35414a; color: #edeff1; border-radius: 10px; min-height: 38px;
+  padding: 0 10px; }
+button image + label { padding-left: 6px; }
+button:active { background: #4a5661; }
+button:disabled { color: #6b7780; background: #222a30; }
+.barra { background: #0c0f11; padding: 4px; }
+.barra button { min-height: 34px; }
+.principal { background: #2f6fce; } .perigo { background: #b83a3a; }
+.titulo { font-weight: bold; }
+.fraco { color: #a9b4bc; font-size: 12px; }
+.sombra { background: rgba(0, 0, 0, 0.6); }
+.folha { background: #222a30; border-radius: 14px; }
+entry { min-height: 36px; background: #0c0f11; color: #edeff1; border: 1px solid #4a5661; border-radius: 8px; }
+.texto { border: 1px solid #4a5661; border-radius: 8px; background: #0c0f11; padding: 4px; }
+.texto textview, .texto textview text { background: #0c0f11; }
+list row { padding: 0 8px; border-bottom: 1px solid #222a30; background: #14181c; }
+list row:active { background: #2b343b; }
+.avatar { border-radius: 17px; min-width: 34px; min-height: 34px; color: #ffffff; font-weight: bold; }
+.ponto { background: #2f6fce; border-radius: 5px; min-width: 10px; min-height: 10px; }
+.azul { background: #2f6fce; } .verde { background: #23845c; } .cinza { background: #4a5661; }
+.laranja { background: #b8591c; } .roxo { background: #7650b5; } .turquesa { background: #1b7f88; }
+label link, link { color: #8fb8f5; }
+"""
+
+
+def com_classe(w, *classes):
+    for c in classes:
+        w.get_style_context().add_class(c)
+    return w
+
+
+def rotulo(texto, *classes, linhas=0):
+    r = com_classe(Gtk.Label(label=texto, xalign=0, wrap=True), *classes)
+    r.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+    if linhas:
+        r.set_lines(linhas)
+        r.set_ellipsize(Pango.EllipsizeMode.END)
+    return r
+
+
+def botao(texto, acao, *classes, icone=None):
+    b = com_classe(Gtk.Button(), *classes)
+    if icone:
+        b.set_image(Gtk.Image.new_from_icon_name(icone, Gtk.IconSize.LARGE_TOOLBAR))
+        b.set_always_show_image(True)
+    b.get_accessible().set_name(texto.lstrip("_"))
+    if not icone or texto[:1] != "_":  # "_Nome" = só o ícone, com o nome para acessibilidade
+        b.set_label(texto)
+    b.connect("clicked", lambda _b: acao())
+    return b
+
+
+def teclado(metodo):
+    subprocess.Popen(["dbus-send", "--type=method_call", "--dest=org.onboard.Onboard", "/org/onboard/Onboard/Keyboard",
+                      f"org.onboard.Onboard.Keyboard.{metodo}"])
+
+
+def abrir(cmd):
+    try:
+        subprocess.Popen(cmd, start_new_session=True, cwd=CASA)
+    except OSError as e:
+        print("falha ao abrir", cmd[0], e, flush=True)
+
+
+def tamanho(n):
+    return f"{n} bytes" if n < 1024 else f"{n / 1024:.0f} KB" if n < 1 << 20 else f"{n / (1 << 20):.1f} MB".replace(".", ",")
+
+
+def quando(s, completo=False):
+    d, hoje = datetime.datetime.fromtimestamp(s), datetime.date.today()
+    dias = (hoje - d.date()).days
+    dia = "hoje" if dias == 0 else "ontem" if dias == 1 else f"{d.day} {MESES[d.month - 1]}" if d.year == hoje.year else f"{d:%d/%m/%y}"
+    return f"{dia}, {d:%H:%M}" if completo else f"{d:%H:%M}" if dias == 0 else dia
+
+
+def avatar(nome):
+    letra = next((c for c in nome.upper() if c.isalnum()), "?")
+    a = com_classe(Gtk.Label(label=letra, valign=Gtk.Align.CENTER), "avatar", CORES[sum(map(ord, nome)) % len(CORES)])
+    return a
+
+
+def soltar(*widgets):
+    for w in widgets:
+        if w.get_parent():
+            w.get_parent().remove(w)
+
+
+def com_nome(nome, campo):
+    """Campo com o nome sempre à vista: a dica some quando ele é tocado."""
+    c = Gtk.Box(spacing=6)
+    c.pack_start(com_classe(Gtk.Label(label=nome, xalign=0, width_chars=8), "fraco"), False, False, 2)
+    c.pack_start(campo, True, True, 0)
+    return c
+
+
+def rolavel(filho):
+    r = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+    r.add(filho)
+    return r
+
+
+def marcado(texto):
+    """Texto da mensagem em marcação do Pango, com os links tocáveis."""
+    saida, resto = [], texto
+    while correio.ABRE in resto:
+        antes, _, resto = resto.partition(correio.ABRE)
+        url, _, resto = resto.partition(correio.MEIO)
+        nome, _, resto = resto.partition(correio.FECHA)
+        saida += [GLib.markup_escape_text(antes), f'<a href="{GLib.markup_escape_text(url)}">{GLib.markup_escape_text(nome)}</a>']
+    return "".join(saida) + GLib.markup_escape_text(resto)
+
+
+def chave(m):
+    return m["conta"], m["pasta"], m["uid"]
+
+
+class Janela(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="Email")
+        self.set_default_size(480, 282)
+        self.contas = {d["id"]: correio.Conta(d) for d in correio.contas()}
+        self.papel, self.conta, self.quantas, self.termo = "entrada", None, PAGINA, None
+        self.msgs, self.achadas, self.mostradas, self.escondidas = [], [], None, set()
+        self.vez, self.rodando, self.ha_mais, self.falha = 0, 0, False, None
+        self.pendente = self.rascunho = self.volta = None
+        self.guardados = ()
+        self.fim_aviso = 0
+        camadas = Gtk.Overlay()
+        self.add(camadas)
+        tudo = com_classe(Gtk.Box(orientation=Gtk.Orientation.VERTICAL), "fundo")
+        camadas.add(tudo)
+        self.pilha = Gtk.Stack()
+        tudo.pack_start(self.pilha, True, True, 0)
+        # Faixa de avisos, com um botão opcional
+        self.faixa = com_classe(Gtk.Box(spacing=6, no_show_all=True), "barra")
+        self.faixa_texto = rotulo("", "fraco", linhas=2)
+        self.faixa_texto.show()
+        self.faixa_botao = botao("", lambda: self.faixa_acao and self.faixa_acao())
+        self.faixa_acao, self.faixa_fica = None, False
+        self.faixa.pack_start(self.faixa_texto, True, True, 4)
+        self.faixa.pack_start(self.faixa_botao, False, False, 0)
+        tudo.pack_end(self.faixa, False, False, 0)
+        # Folha por cima de tudo; tocar fora fecha
+        self.sombra = com_classe(Gtk.EventBox(), "sombra")
+        self.sombra.connect("button-press-event", lambda *_a: self.fechar_folha() or True)
+        self.folha = com_classe(Gtk.EventBox(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER), "folha")
+        self.folha.connect("button-press-event", lambda *_a: True)
+        self.sombra.add(self.folha)
+        camadas.add_overlay(self.sombra)
+        self.connect("key-press-event", lambda _w, e: e.keyval == Gdk.KEY_Escape and self.fechar_folha())
+        self.connect("delete-event", self.fechando)
+        self.connect("notify::is-active", lambda *_a: self.is_active() and self.na_lista() and self.atualizar())
+        self.criar_lista()
+        self.show_all()
+        self.sombra.hide()
+        self.entrada()
+        GLib.timeout_add_seconds(A_CADA, self.de_tempos_em_tempos)
+
+    # Estrutura
+    def rodar(self, funcao, depois=None, falhou=None):
+        """funcao() em outra thread; depois(resultado) ou falhou(erro) na interface."""
+        def trabalho():
+            r = erro = None
+            try:
+                r = funcao()
+            except Exception as e:  # noqa: BLE001 — toda falha precisa voltar para a tela
+                erro = correio.explicar(e)
+                print("email:", type(e).__name__, erro, flush=True)
+
+            def fim():
+                if erro is None:
+                    depois and depois(r)
+                else:
+                    (falhou or (lambda e: self.avisar(str(e))))(erro)
+                return False
+            GLib.idle_add(fim)
+        threading.Thread(target=trabalho, daemon=True).start()
+
+    def pagina(self, titulo, conteudo, volta, *botoes, rodape=None):
+        """Troca a tela atual por outra, com topo e botão de voltar."""
+        self.vez += 1
+        self.volta = volta
+        if self.faixa_fica:  # avisos da lista não ocupam as outras telas
+            self.avisar("")
+        velha = self.pilha.get_child_by_name("outra")
+        caixa = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        topo = com_classe(Gtk.Box(spacing=6), "barra")
+        topo.pack_start(botao("_Voltar", volta, icone="go-previous-symbolic"), False, False, 0)
+        topo.pack_start(com_classe(Gtk.Label(label=titulo, xalign=0, ellipsize=Pango.EllipsizeMode.END), "titulo"), True, True, 0)
+        for b in botoes:
+            topo.pack_start(b, False, False, 0)
+        caixa.pack_start(topo, False, False, 0)
+        caixa.pack_start(conteudo, True, True, 0)
+        if rodape:
+            caixa.pack_end(rodape, False, False, 0)
+        if velha:
+            soltar(*self.guardados)  # a mensagem em escrita sai inteira da página velha, para poder voltar
+            velha.destroy()
+        self.guardados = ()
+        self.pilha.add_named(caixa, "outra")
+        caixa.show_all()
+        self.pilha.set_visible_child(caixa)
+        return self.vez
+
+    def na_lista(self):
+        return self.pilha.get_visible_child_name() == "lista"
+
+    def avisar(self, texto, nome=None, acao=None, fica=False):
+        if self.fim_aviso:
+            GLib.source_remove(self.fim_aviso)
+            self.fim_aviso = 0
+        self.faixa_texto.set_text(texto)
+        self.faixa_botao.set_label(nome or "")
+        self.faixa_botao.set_visible(bool(nome))
+        self.faixa_acao = acao
+        self.faixa.set_visible(bool(texto))
+        self.faixa_fica = fica
+        if texto and not fica:
+            def sumir():
+                self.fim_aviso = 0
+                self.faixa.hide()
+                return False
+            self.fim_aviso = GLib.timeout_add_seconds(DESFAZER, sumir)
+
+    def abrir_folha(self, titulo, *itens, detalhe=None):
+        c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=8)
+        c.set_size_request(400, -1)
+        c.pack_start(rotulo(titulo, "titulo", linhas=2), False, False, 0)
+        if detalhe:
+            r = rotulo(detalhe, "fraco", linhas=6)
+            r.set_max_width_chars(50)
+            c.pack_start(r, False, False, 0)
+        grade = Gtk.Grid(column_spacing=6, row_spacing=6, column_homogeneous=True)
+        for n, (nome, icone, acao, *classes) in enumerate(itens):
+            b = botao(nome, lambda a=acao: (self.fechar_folha(), a and a()), *classes, icone=icone)
+            b.set_hexpand(True)
+            grade.attach(b, n % 2, n // 2, 2 if n == len(itens) - 1 and n % 2 == 0 else 1, 1)
+        c.pack_start(grade, False, False, 0)
+        velha = self.folha.get_child()
+        if velha:
+            velha.destroy()
+        self.folha.add(c)
+        self.sombra.show_all()
+
+    def fechar_folha(self):
+        self.sombra.hide()
+
+    def fechando(self, *_a):
+        """Fechar no meio dos segundos de desfazer: a ação vale."""
+        self.guardar_escrita()
+        self.hide()
+        while Gtk.events_pending():
+            Gtk.main_iteration()
+        self.confirmar_pendente(esperar=True)
+        teclado("Hide")
+        return False
+
+    # Lista de mensagens
+    def criar_lista(self):
+        caixa = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        topo = com_classe(Gtk.Box(spacing=6), "barra")
+        self.botao_menu = botao("_Pastas e contas", self.menu, icone="open-menu-symbolic")
+        self.titulo = com_classe(Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END), "titulo")
+        self.girando = Gtk.Spinner(no_show_all=True)
+        topo.pack_start(self.botao_menu, False, False, 0)
+        topo.pack_start(self.titulo, True, True, 0)
+        topo.pack_start(self.girando, False, False, 0)
+        topo.pack_start(botao("_Buscar", self.tela_busca, icone="edit-find-symbolic"), False, False, 0)
+        topo.pack_start(botao("Escrever", lambda: self.escrever(), "principal", icone="document-edit-symbolic"), False, False, 0)
+        caixa.pack_start(topo, False, False, 0)
+        self.lista = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, activate_on_single_click=True)
+        self.lista.set_placeholder(self.vazia())
+        self.lista.connect("row-activated", lambda _l, r: r.acao())
+        self.segurar = Gtk.GestureLongPress(widget=self.lista, propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        self.segurar.connect("pressed", self.segurou)
+        self.rolagem = rolavel(self.lista)
+        caixa.pack_start(self.rolagem, True, True, 0)
+        self.pilha.add_named(caixa, "lista")
+
+    def vazia(self):
+        self.vazia_texto = com_classe(Gtk.Label(margin=40, wrap=True, justify=Gtk.Justification.CENTER), "fraco")
+        self.vazia_texto.show()
+        return self.vazia_texto
+
+    def entrada(self):
+        """Tela de partida: a lista ou, sem nenhuma conta, a de conectar."""
+        if self.contas:
+            self.ver("entrada", self.conta)
+        else:
+            self.escolher_provedor()
+
+    def ver(self, papel, conta=None):
+        self.papel, self.conta, self.quantas, self.termo, self.falha = papel, conta, PAGINA, None, None
+        self.mostradas, self.ha_mais = None, False
+        self.voltar_lista()
+        self.rolagem.get_vadjustment().set_value(0)
+        self.atualizar()
+
+    def voltar_lista(self):
+        teclado("Hide")
+        self.vez += 1
+        self.volta = None
+        self.pilha.set_visible_child_name("lista")
+        if self.termo is not None:
+            self.avisar(f"Busca por “{self.termo}”", "Fechar busca", self.fechar_busca, fica=True)
+        self.desenhar()
+
+    def ativas(self):
+        return [c for i, c in self.contas.items() if self.conta in (None, i)]
+
+    def desenhar(self):
+        """Refaz a lista só quando algo mudou, sem perder o lugar da rolagem."""
+        if self.termo is None:
+            self.msgs = correio.listar(self.papel, self.conta, self.quantas)
+        else:
+            self.msgs = self.achadas
+        l = [m for m in self.msgs if chave(m) not in self.escondidas]
+        novas = sum(not m["lida"] for m in l)
+        nome = f"Busca: {self.termo}" if self.termo is not None else correio.PAPEIS[self.papel]
+        self.titulo.set_text(nome + (f" · {novas} não lida{'s' if novas > 1 else ''}" if novas and self.papel == "entrada" and self.termo is None else ""))
+        self.set_title("Email" if self.papel == "entrada" and self.termo is None else nome)
+        self.girando.set_visible(self.rodando > 0)
+        (self.girando.start if self.rodando else self.girando.stop)()
+        self.vazia_texto.set_text("Procurando mensagens…" if self.rodando else "Nada encontrado." if self.termo is not None else
+                                  "Sem conexão, e nada guardado nesta pasta." if self.falha else "Nenhuma mensagem aqui.")
+        agora = ([tuple(m.values()) for m in l], self.ha_mais, self.termo, datetime.date.today())
+        if agora == self.mostradas:
+            return
+        self.mostradas = agora
+        lugar = self.rolagem.get_vadjustment().get_value()
+        for r in self.lista.get_children():
+            r.destroy()
+        for m in l:
+            self.lista.add(self.linha(m))
+        if self.ha_mais and l:
+            r = Gtk.ListBoxRow()
+            r.add(Gtk.Label(label="Mostrar mais antigas", height_request=48))
+            r.acao, r.msg = self.mais_antigas, None
+            self.lista.add(r)
+        self.lista.show_all()
+        GLib.idle_add(lambda: self.rolagem.get_vadjustment().set_value(lugar) and False)
+
+    def linha(self, m):
+        saindo = self.papel in ("enviados", "rascunhos") and self.termo is None
+        quem = (f"Para: {m['para']}" if m["para"] else "Sem destinatário") if saindo else m["de"] or "Sem remetente"
+        r = Gtk.ListBoxRow()
+        r.msg, r.acao = m, lambda: self.ler(m)
+        c = Gtk.Box(spacing=10, height_request=52)
+        c.pack_start(avatar(m["para"] if saindo else m["de"]), False, False, 0)
+        textos = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
+        nova = not m["lida"]
+        for t, forte, classe in ((quem, nova, "nome"), (m["assunto"] or "(sem assunto)", nova, "nome" if nova else "fraco")):
+            l = com_classe(Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END), classe)
+            l.set_markup(f"<b>{GLib.markup_escape_text(t)}</b>" if forte else GLib.markup_escape_text(t))
+            textos.pack_start(l, False, False, 0)
+        c.pack_start(textos, True, True, 0)
+        lado = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER, spacing=2)
+        lado.pack_start(com_classe(Gtk.Label(label=quando(m["data"]), xalign=1), "fraco"), False, False, 0)
+        sinais = Gtk.Box(spacing=4, halign=Gtk.Align.END, height_request=16)
+        for tem, icone in ((m["anexo"], "mail-attachment-symbolic"), (m["estrela"], "starred-symbolic")):
+            if tem:
+                sinais.pack_start(Gtk.Image.new_from_icon_name(icone, Gtk.IconSize.MENU), False, False, 0)
+        if nova:
+            sinais.pack_start(com_classe(Gtk.Box(valign=Gtk.Align.CENTER), "ponto"), False, False, 0)
+        lado.pack_start(sinais, False, False, 0)
+        c.pack_start(lado, False, False, 0)
+        r.add(c)
+        r.get_accessible().set_name(f"{'Não lida, ' if nova else ''}{quem}, {m['assunto']}, {quando(m['data'])}")
+        return r
+
+    def mais_antigas(self):
+        self.quantas += PAGINA
+        self.atualizar()
+
+    def de_tempos_em_tempos(self):
+        if self.na_lista() and self.is_active() and self.termo is None:
+            self.atualizar()
+        return True
+
+    def atualizar(self):
+        """Mostra o que está guardado e busca as novidades de cada conta."""
+        if self.termo is not None or self.rodando:
+            return self.desenhar()
+        pedido = (self.papel, self.conta, self.quantas)
+        papel, quantas, ativas = self.papel, self.quantas, self.ativas()
+        self.rodando = len(ativas)
+        self.falha, mais = None, []
+
+        def chegou(c, r=None, erro=None):
+            self.rodando -= 1
+            if erro is None:
+                mais.append(r)
+            else:
+                self.falha = erro
+            if (self.papel, self.conta, self.quantas) != pedido:  # a pessoa já foi para outra pasta
+                if not self.rodando:
+                    self.atualizar()
+                return
+            if erro is None:
+                self.ha_mais = any(mais)
+            elif isinstance(erro, correio.SenhaRecusada):
+                self.avisar(f"{c.email}: a senha não vale mais.", "Reconectar", lambda: self.reconectar(c), fica=True)
+            elif self.na_lista():
+                self.avisar(f"{erro} Mostrando o que está guardado.")
+            if self.na_lista():
+                self.desenhar()
+                if papel == "entrada" and self.is_active() and erro is None:
+                    self.rodar(lambda: (c.visto(), correio.gravar_avisos(0), c.adiantar()), falhou=lambda _e: None)
+        for c in ativas:
+            self.rodar(lambda c=c: c.sincronizar(papel, quantas), lambda r, c=c: chegou(c, r), lambda e, c=c: chegou(c, erro=e))
+        self.desenhar()
+
+    def segurou(self, gesto, _x, y):
+        r = self.lista.get_row_at_y(int(y))
+        if r and r.msg:
+            gesto.set_state(Gtk.EventSequenceState.CLAIMED)  # soltar o dedo não abre a mensagem
+            m = r.msg
+            GLib.idle_add(lambda: self.abrir_folha(m["assunto"] or "(sem assunto)", *self.opcoes(m)) and False)
+
+    def opcoes(self, m):
+        spam, lixo = self.na_pasta(m, "spam"), self.na_pasta(m, "lixeira")
+        l = [("Marcar como lida" if not m["lida"] else "Marcar não lida", "mail-read-symbolic", lambda: self.marcar(m, "\\Seen", not m["lida"])),
+             ("Tirar estrela" if m["estrela"] else "Pôr estrela", "starred-symbolic", lambda: self.marcar(m, "\\Flagged", not m["estrela"]))]
+        if spam or lixo or self.na_pasta(m, "arquivo"):
+            l.append(("Não é spam" if spam else "Levar à Entrada", "mail-unread-symbolic", lambda: self.levar(m, "entrada", "Levada para a Entrada.")))
+        else:
+            l += [("Arquivar", "folder-symbolic", lambda: self.levar(m, "arquivo", "Arquivada.")),
+                  ("É spam", "mail-mark-junk-symbolic", lambda: self.levar(m, "spam", "Levada para o Spam."))]
+        return l + [("Excluir", "user-trash-symbolic", lambda: self.excluir(m), "perigo")]
+
+    # Ações
+    def na_pasta(self, m, papel):
+        with correio.banco() as c:
+            return bool(c.execute("SELECT 1 FROM pastas WHERE conta=? AND nome=? AND papel=?", (m["conta"], m["pasta"], papel)).fetchone())
+
+    def marcar(self, m, marca, sim):
+        m["lida" if marca == "\\Seen" else "estrela"] = int(sim)
+        self.rodar(lambda: self.contas[m["conta"]].marcar(m["pasta"], [m["uid"]], marca, sim),
+                   lambda _r: self.na_lista() and self.desenhar())
+        if self.na_lista():
+            self.mostradas = None
+            self.desenhar()
+
+    def excluir(self, m):
+        if self.na_pasta(m, "lixeira"):
+            def apagar():
+                self.confirmar_pendente()
+                self.escondidas.add(chave(m))
+                self.voltar_lista()
+                self.executar(lambda: self.contas[m["conta"]].excluir_de_vez(m["pasta"], [m["uid"]]), m)
+            return self.abrir_folha("Apagar de vez?", ("Não", None, None), ("Apagar", "user-trash-symbolic", apagar, "perigo"),
+                                    detalhe="Ela já está na Lixeira. Depois disso, não dá para recuperar.")
+        self.levar(m, "lixeira", "Excluída.")
+
+    def levar(self, m, papel, texto):
+        """Some da lista na hora, mas só muda no servidor depois do tempo de desfazer."""
+        self.confirmar_pendente()
+        self.escondidas.add(chave(m))
+        relogio = GLib.timeout_add_seconds(DESFAZER, lambda: self.confirmar_pendente(do_relogio=True) and False)
+        self.pendente = (relogio, m, lambda: self.contas[m["conta"]].mover(m["pasta"], [m["uid"]], papel))
+        self.voltar_lista()
+        self.avisar(texto, "Desfazer", self.desistir)
+
+    def desistir(self):
+        if self.pendente:
+            GLib.source_remove(self.pendente[0])
+            self.escondidas.discard(chave(self.pendente[1]))
+            self.pendente = None
+            self.avisar("")
+            self.desenhar()
+
+    def confirmar_pendente(self, do_relogio=False, esperar=False):
+        if self.pendente:
+            relogio, m, acao = self.pendente
+            self.pendente = None
+            if not do_relogio:
+                GLib.source_remove(relogio)
+            if esperar:
+                try:
+                    acao()
+                except correio.Erro as e:
+                    print("email:", e, flush=True)
+            else:
+                self.executar(acao, m)
+
+    def executar(self, acao, m):
+        def certo(_r=None):
+            self.escondidas.discard(chave(m))
+            self.achadas = [a for a in self.achadas if chave(a) != chave(m)]
+            if self.na_lista():
+                self.desenhar()
+
+        def errado(e):
+            self.escondidas.discard(chave(m))
+            self.avisar(f"Não deu certo: {e}")
+            if self.na_lista():
+                self.desenhar()
+        self.rodar(acao, certo, errado)
+
+    # Ler
+    def ler(self, m):
+        if self.na_pasta(m, "rascunhos"):
+            return self.abrir_rascunho(m)
+        corpo = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=10)
+        grande = m["tamanho"] > 2 << 20
+        espera = rotulo(f"Baixando {tamanho(m['tamanho'])}…" if grande else "Abrindo…", "fraco")
+        corpo.pack_start(espera, False, False, 0)
+        rodape = com_classe(Gtk.Box(spacing=6, homogeneous=True), "barra")
+        mais = botao("_Mais opções", lambda: None, icone="view-more-symbolic")
+        mais.set_sensitive(False)
+        vez = self.pagina(m["assunto"] or "(sem assunto)", rolavel(corpo), self.voltar_lista, mais, rodape=rodape)
+        conta = self.contas[m["conta"]]
+
+        def chegou(msg):
+            if vez != self.vez:
+                return
+            espera.destroy()
+            if not m["lida"]:
+                self.marcar(m, "\\Seen", True)
+            responder = lambda todos=False: self.responder(m, msg, todos)  # noqa: E731
+            outras = [("Responder a todos", "mail-reply-all-symbolic", lambda: responder(True))] if len(msg.para) + len(msg.cc) > 1 else []
+            outras += [("Encaminhar", "mail-forward-symbolic", lambda: self.encaminhar(m, msg)),
+                       ("Ver original", "web-browser-symbolic", lambda: self.original(msg))]
+            mais.connect("clicked", lambda _b: self.abrir_folha("Opções", *outras, *self.opcoes(m)[:-1]))
+            mais.set_sensitive(True)
+            rodape.pack_start(botao("Responder", responder, "principal", icone="mail-reply-sender-symbolic"), True, True, 0)
+            if not any(self.na_pasta(m, p) for p in ("arquivo", "lixeira", "spam")):
+                rodape.pack_start(botao("Arquivar", lambda: self.levar(m, "arquivo", "Arquivada."), icone="folder-symbolic"), True, True, 0)
+            rodape.pack_start(botao("Excluir", lambda: self.excluir(m), "perigo", icone="user-trash-symbolic"), True, True, 0)
+            self.mostrar_mensagem(corpo, m, msg, conta)
+            corpo.show_all()
+            rodape.show_all()
+
+        def falhou(e):
+            if vez == self.vez:
+                espera.set_text(f"{e}\n\nEsta mensagem ainda não estava guardada no aparelho.")
+        self.rodar(lambda: correio.Mensagem(conta.baixar(m["pasta"], m["uid"])), chegou, falhou)
+
+    def mostrar_mensagem(self, corpo, m, msg, conta):
+        c = Gtk.Box(spacing=10)
+        nome = msg.de[0] or msg.de[1] or "Sem remetente"
+        c.pack_start(avatar(nome), False, False, 0)
+        t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        t.pack_start(rotulo(nome, "titulo", linhas=1), False, False, 0)
+        if msg.de[0]:  # o endereço sempre à vista: o nome qualquer um escreve
+            t.pack_start(rotulo(msg.de[1], "fraco", linhas=1), False, False, 0)
+        para = ["você" if e.lower() == conta.email.lower() else n or e for n, e in msg.para + msg.cc]
+        t.pack_start(rotulo(f"para {', '.join(para[:4]) or 'você'}{f' e mais {len(para) - 4}' if len(para) > 4 else ''} · "
+                            f"{quando(m['data'], True)}", "fraco", linhas=2), False, False, 0)
+        c.pack_start(t, True, True, 0)
+        corpo.pack_start(c, False, False, 0)
+        for a in msg.anexos:
+            b = botao(f"{a['nome']} · {tamanho(a['tamanho'])}", lambda a=a: self.abrir_anexo(a), icone="mail-attachment-symbolic")
+            b.set_halign(Gtk.Align.START)
+            for filho in b.get_child().get_child().get_children() if isinstance(b.get_child(), Gtk.Alignment) else ():
+                if isinstance(filho, Gtk.Label):
+                    filho.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+            corpo.pack_start(b, False, False, 0)
+        # Em blocos: um texto longo em um rótulo só deixa a rolagem lenta
+        bloco = ""
+        blocos = []
+        for p in msg.texto.split("\n\n"):
+            if bloco and len(bloco) + len(p) > 1500:
+                blocos.append(bloco)
+                bloco = ""
+            bloco += ("\n\n" if bloco else "") + p
+        for b in blocos + [bloco]:
+            r = rotulo("")
+            r.set_markup(marcado(b) if b else "<i>Mensagem sem texto.</i>")
+            r.connect("activate-link", lambda _l, url: self.link(url) or True)
+            corpo.pack_start(r, False, False, 0)
+        if msg.imagens or msg.cortada:
+            corpo.pack_start(rotulo("A mensagem continua no original." if msg.cortada else "Imagens da internet bloqueadas: elas avisam "
+                                    "o remetente que você abriu.", "fraco"), False, False, 0)
+            b = botao("Ver original no navegador", lambda: self.original(msg), icone="web-browser-symbolic")
+            b.set_halign(Gtk.Align.START)
+            corpo.pack_start(b, False, False, 0)
+
+    def link(self, url):
+        if url.lower().startswith("mailto:"):
+            return self.mailto(url)
+        lugar = urllib.parse.urlsplit(url).hostname or url
+        self.abrir_folha(f"Abrir {lugar}?", ("Não", None, None),
+                         ("Abrir", "web-browser-symbolic", lambda: abrir(["chromium", url]), "principal"), detalhe=url)
+
+    def original(self, msg):
+        arquivo = f"{correio.MENSAGENS}/original.html"
+        with os.fdopen(os.open(arquivo, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8", errors="replace") as f:
+            f.write(msg.original())
+        abrir(["chromium", f"file://{arquivo}"])
+
+    def abrir_anexo(self, a):
+        def salvar():
+            pasta = f"{CASA}/Downloads"
+            os.makedirs(pasta, exist_ok=True)
+            raiz, ext = os.path.splitext(a["nome"])
+            n = 1
+            while True:
+                caminho = f"{pasta}/{raiz}{f' ({n})' if n > 1 else ''}{ext}"
+                try:
+                    with open(caminho, "xb") as f:  # nunca passa por cima de outro arquivo
+                        f.write(correio.conteudo(a["parte"]))
+                    return caminho
+                except FileExistsError:
+                    n += 1
+                except OSError as e:
+                    if os.path.exists(caminho):
+                        os.unlink(caminho)
+                    raise correio.Erro("Não consegui salvar o anexo: falta espaço ou permissão.") from e
+
+        def salvo(caminho):
+            self.avisar(f"Salvo em Downloads: {os.path.basename(caminho)}", "Ver pasta", lambda: abrir(["raspos-arquivos", caminho]))
+            if caminho.lower().endswith(FOTOS):
+                abrir(["raspos-fotos", caminho])
+            elif not caminho.lower().endswith(SO_SALVA):
+                try:
+                    Gio.AppInfo.launch_default_for_uri(GLib.filename_to_uri(caminho), None)
+                except GLib.Error:
+                    pass  # sem app para o tipo: fica o aviso de onde está
+        self.rodar(salvar, salvo)
+
+    # Escrever
+    def responder(self, m, msg, todos):
+        conta = self.contas[m["conta"]]
+        meu = conta.email.lower()
+        para = msg.para if msg.de[1].lower() == meu else msg.responder  # responder ao que eu mandei vai para quem recebeu
+        cc = [x for x in msg.para + msg.cc if x[1].lower() != meu and x not in para] if todos else []
+        self.escrever(conta, juntar(para), juntar(cc), com_prefixo("Re: ", msg.assunto), "\n\n" + citar(m, msg), resposta=(m, msg))
+
+    def encaminhar(self, m, msg):
+        self.escrever(self.contas[m["conta"]], "", "", com_prefixo("Enc: ", msg.assunto), "\n\n" + citar(m, msg),
+                      anexos=[(a["nome"], a["tipo"], correio.conteudo(a["parte"])) for a in msg.anexos])
+
+    def mailto(self, url):
+        u = urllib.parse.urlsplit(url)
+        q = {k.lower(): v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
+        self.escrever(para=urllib.parse.unquote(u.path), cc=q.get("cc", ""), assunto=q.get("subject", ""), texto=q.get("body", ""))
+
+    def abrir_rascunho(self, m):
+        vez = self.pagina("Rascunho", com_classe(Gtk.Label(label="Abrindo…"), "fraco"), self.voltar_lista)
+        conta = self.contas[m["conta"]]
+        self.rodar(lambda: correio.Mensagem(conta.baixar(m["pasta"], m["uid"])), lambda msg: vez == self.vez and self.escrever(
+            conta, juntar(msg.para), juntar(msg.cc), msg.assunto, correio.sem_links(msg.texto),
+            anexos=[(a["nome"], a["tipo"], correio.conteudo(a["parte"])) for a in msg.anexos], origem=m),
+            lambda e: vez == self.vez and (self.voltar_lista(), self.avisar(str(e))))
+
+    def escrever(self, conta=None, para="", cc="", assunto="", texto="", resposta=None, anexos=(), origem=None):
+        if not self.contas:
+            return self.escolher_provedor()
+        conta = conta or (self.contas.get(self.conta) or next(iter(self.contas.values())))
+        r = self.rascunho = {"conta": conta, "resposta": resposta, "anexos": list(anexos), "origem": origem, "volta": self.voltar_lista}
+        c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=6)
+        r["para"], r["cc"], r["assunto"] = (self.campo(d, t) for d, t in (("Para", para), ("Cópia", cc), ("Assunto", assunto)))
+        r["sugestoes"] = com_classe(Gtk.Box(spacing=6, no_show_all=True), "sugestoes")
+        r["para"].connect("changed", lambda _e: self.sugerir(r))
+        for w in (com_nome("Para", r["para"]), r["sugestoes"], com_nome("Cópia", r["cc"]), com_nome("Assunto", r["assunto"])):
+            c.pack_start(w, False, False, 0)
+        r["texto"] = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, accepts_tab=False, height_request=110)
+        r["texto"].get_buffer().set_text(texto)
+        r["texto"].get_buffer().place_cursor(r["texto"].get_buffer().get_start_iter())
+        r["texto"].get_buffer().set_modified(False)
+        r["texto"].connect("button-press-event", lambda *_a: teclado("Show"))
+        moldura = com_classe(Gtk.Box(), "texto")
+        moldura.pack_start(r["texto"], True, True, 0)
+        c.pack_start(moldura, True, True, 0)
+        r["lista"] = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        c.pack_start(r["lista"], False, False, 0)
+        if len(self.contas) > 1:
+            def trocar():
+                l = list(self.contas.values())
+                r["conta"] = l[(l.index(r["conta"]) + 1) % len(l)]
+                self.voltar_a_escrever(r)
+            c.pack_start(botao("Enviar por outra conta", trocar), False, False, 0)
+        r["enviar"] = botao("Enviar", self.enviar, "principal", icone="mail-send-symbolic")
+        r["rolagem"] = rolavel(c)
+        r["inicio"] = self.escrito(r)
+        # Com o teclado aberto sobra pouca tela: o campo tocado sobe até aparecer
+        r["rolagem"].connect("size-allocate", lambda *_a: GLib.idle_add(self.mostrar_foco, r))
+        self.voltar_a_escrever(r)
+        self.listar_anexos(r)
+        r["para"].grab_focus() if not para else r["texto"].grab_focus()
+
+    def voltar_a_escrever(self, r):
+        """A tela de escrever some ao escolher um anexo e volta igual."""
+        soltar(r["rolagem"], r["enviar"])
+        titulo = f"De: {r['conta'].email}" if len(self.contas) > 1 else "Responder" if r["resposta"] else "Nova mensagem"
+        self.pagina(titulo, r["rolagem"], self.sair_da_escrita,
+                    botao("_Anexar", lambda: self.escolher_anexo(r), icone="mail-attachment-symbolic"), r["enviar"])
+        self.guardados = (r["rolagem"], r["enviar"])
+
+    def campo(self, dica, texto=""):
+        e = Gtk.Entry(placeholder_text=dica if len(dica) > 12 else "", text=texto)
+        e.get_accessible().set_name(dica)
+        e.connect("button-press-event", lambda *_a: teclado("Show"))
+        return e
+
+    def mostrar_foco(self, r):
+        w = self.get_focus()
+        if w and r is self.rascunho and w.is_ancestor(r["rolagem"]):
+            a = r["rolagem"].get_vadjustment()
+            p = w.translate_coordinates(r["rolagem"], 0, 0)
+            if p and (p[1] < 0 or p[1] + min(w.get_allocated_height(), 60) > a.get_page_size()):
+                a.set_value(a.get_value() + p[1] - 8)
+        return False
+
+    def sugerir(self, r):
+        for f in r["sugestoes"].get_children():
+            f.destroy()
+        texto = r["para"].get_text()
+        antes, sep, fim = texto.rpartition(",")
+        achados = correio.contatos(fim, 2) if "@" not in fim or not fim.strip().endswith((".com", ".br")) else []
+
+        def usar(nome, e):
+            r["para"].set_text(f"{antes}{sep}{' ' if sep else ''}{e}, ")
+            r["para"].set_position(-1)
+        for nome, e in achados:
+            b = botao(e, lambda n=nome, e=e: usar(n, e))
+            b.set_can_focus(False)
+            b.get_child().set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+            b.show()
+            r["sugestoes"].pack_start(b, True, True, 0)
+        r["sugestoes"].set_visible(bool(achados))
+
+    def listar_anexos(self, r):
+        for f in r["lista"].get_children():
+            f.destroy()
+        for a in r["anexos"]:
+            l = Gtk.Box(spacing=6)
+            t = Gtk.Label(label=f"{a[0]} · {tamanho(len(a[2]))}", xalign=0, ellipsize=Pango.EllipsizeMode.MIDDLE)
+            l.pack_start(Gtk.Image.new_from_icon_name("mail-attachment-symbolic", Gtk.IconSize.MENU), False, False, 0)
+            l.pack_start(t, True, True, 0)
+
+            def tirar(a=a):
+                r["anexos"] = [x for x in r["anexos"] if x is not a]
+                self.listar_anexos(r)
+            l.pack_start(botao("_Tirar anexo", tirar, icone="window-close-symbolic"), False, False, 0)
+            r["lista"].pack_start(l, False, False, 0)
+        r["lista"].show_all()
+
+    def escrito(self, r):
+        b = r["texto"].get_buffer()
+        return (r["para"].get_text(), r["cc"].get_text(), r["assunto"].get_text(), b.get_text(*b.get_bounds(), False),
+                tuple(a[0] for a in r["anexos"]))
+
+    def montar(self, r, rascunho=False):
+        para, cc, assunto, texto, _ = self.escrito(r)
+        return r["conta"].montar(para, cc, assunto, texto, r["anexos"], r["resposta"] and r["resposta"][1], rascunho)
+
+    def enviar(self):
+        r = self.rascunho
+        try:
+            if sum(len(a[2]) for a in r["anexos"]) > correio.LIMITE_ANEXOS:
+                raise correio.Erro("Os anexos passam de 20 MB, e os provedores recusam. Tire algum.")
+            m = self.montar(r)
+        except correio.Erro as e:
+            return self.avisar(str(e))
+        except ValueError:
+            return self.avisar("Confira os endereços: algum tem um caractere que não vale.")
+        teclado("Hide")
+        r["enviar"].set_sensitive(False)
+        r["enviar"].set_label("Enviando…")
+        r["enviando"] = True
+
+        def foi(aviso):
+            r["enviando"] = False
+            if self.rascunho is r:
+                self.rascunho = None
+                self.voltar_lista()
+            self.avisar(aviso or "Mensagem enviada.")
+            if r["resposta"]:
+                x = r["resposta"][0]
+                self.rodar(lambda: r["conta"].id == x["conta"] and self.contas[x["conta"]].marcar(x["pasta"], [x["uid"]], "\\Answered", True),
+                           falhou=lambda _e: None)
+            self.tirar_rascunho(r)
+
+        def nao_foi(e):
+            r["enviando"] = False
+            r["enviar"].set_sensitive(True)
+            r["enviar"].set_label("Enviar")
+            self.abrir_folha("Não foi enviada", ("Voltar à mensagem", None, None, "principal"),
+                             detalhe=f"{e}\n\nO que você escreveu continua aqui. Se tiver dúvida se chegou, olhe em Enviados antes de tentar de novo.")
+        self.rodar(lambda: r["conta"].enviar(m), foi, nao_foi)
+
+    def tirar_rascunho(self, r):
+        m = r["origem"]
+        if m:
+            self.escondidas.add(chave(m))
+            self.executar(lambda: self.contas[m["conta"]].excluir_de_vez(m["pasta"], [m["uid"]]), m)
+
+    def sair_da_escrita(self):
+        r = self.rascunho
+        if r.get("enviando"):
+            return self.avisar("Enviando. Espere terminar.")
+
+        def descartar():
+            self.rascunho = None
+            self.voltar_lista()
+
+        def salvar():
+            descartar()
+            self.salvar_rascunho(r)
+        if self.escrito(r) == r["inicio"]:
+            return descartar()
+        teclado("Hide")
+        self.abrir_folha("Guardar como rascunho?", ("Descartar", "user-trash-symbolic", descartar, "perigo"),
+                         ("Guardar", "document-edit-symbolic", salvar, "principal"), ("Continuar escrevendo", None, None))
+
+    def salvar_rascunho(self, r):
+        m = self.montar(r, rascunho=True)
+
+        def guardado(_r):
+            self.avisar("Guardada em Rascunhos.")
+            self.tirar_rascunho(r)
+        self.rodar(lambda: r["conta"].guardar_em("rascunhos", m, "(\\Draft \\Seen)"), guardado,
+                   lambda e: self.abrir_folha("O rascunho não foi guardado", ("Descartar", None, None, "perigo"),
+                                              ("Voltar à mensagem", None, lambda: self.retomar(r), "principal"), detalhe=str(e)))
+
+    def retomar(self, r):
+        self.rascunho = r
+        self.voltar_a_escrever(r)
+
+    def guardar_escrita(self):
+        """Fechar o app no meio de uma mensagem guarda o rascunho."""
+        r, self.rascunho = self.rascunho, None
+        if r and not r.get("enviando") and self.escrito(r) != r["inicio"]:
+            try:
+                r["conta"].guardar_em("rascunhos", self.montar(r, rascunho=True), "(\\Draft \\Seen)")
+                if r["origem"]:
+                    r["conta"].excluir_de_vez(r["origem"]["pasta"], [r["origem"]["uid"]])
+            except Exception as e:  # noqa: BLE001 — fechando: não há mais tela para avisar
+                print("rascunho:", correio.explicar(e), flush=True)
+        while r and r.get("enviando"):  # deixa o envio em andamento terminar
+            Gtk.main_iteration()
+
+    # Escolher um arquivo para anexar
+    def escolher_anexo(self, r, pasta=CASA):
+        teclado("Hide")
+        lista = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, activate_on_single_click=True)
+        lista.connect("row-activated", lambda _l, l: l.acao())
+        try:
+            itens = sorted((e for e in os.scandir(pasta) if e.name[:1] != "."), key=lambda e: (not e.is_dir(), e.name.lower()))
+        except OSError:
+            itens = []
+
+        def anexar(e):
+            def leu(dados):
+                r["anexos"].append((e.name, mimetypes.guess_type(e.name)[0], dados))
+                self.voltar_a_escrever(r)
+                self.listar_anexos(r)
+
+            def le():
+                if e.stat().st_size > correio.LIMITE_ANEXOS:
+                    raise correio.Erro("Esse arquivo passa de 20 MB, e os provedores recusam.")
+                try:
+                    with open(e.path, "rb") as f:
+                        return f.read()
+                except OSError as erro:
+                    raise correio.Erro("Não consegui ler esse arquivo.") from erro
+            self.rodar(le, leu)
+        for e in itens[:300]:
+            l = Gtk.ListBoxRow()
+            c = Gtk.Box(spacing=10, height_request=44)
+            c.pack_start(Gtk.Image.new_from_icon_name("folder" if e.is_dir() else "image-x-generic" if e.name.lower().endswith(FOTOS) else
+                                                      "text-x-generic", Gtk.IconSize.LARGE_TOOLBAR), False, False, 0)
+            c.pack_start(Gtk.Label(label=e.name, xalign=0, ellipsize=Pango.EllipsizeMode.MIDDLE), True, True, 0)
+            if not e.is_dir():
+                c.pack_start(com_classe(Gtk.Label(label=tamanho(e.stat().st_size) if e.is_file() else ""), "fraco"), False, False, 0)
+            l.add(c)
+            l.acao = (lambda e=e: self.escolher_anexo(r, e.path)) if e.is_dir() else (lambda e=e: anexar(e))
+            lista.add(l)
+        if not itens:
+            vazio = com_classe(Gtk.Label(label="Pasta vazia.", margin=40), "fraco")
+            vazio.show()
+            lista.set_placeholder(vazio)
+        self.pagina("Anexar" if pasta == CASA else os.path.basename(pasta), rolavel(lista),
+                    (lambda: self.voltar_a_escrever(r)) if pasta == CASA else (lambda: self.escolher_anexo(r, os.path.dirname(pasta))))
+
+    # Buscar
+    def tela_busca(self):
+        c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=8)
+        campo = self.campo("Nome, assunto ou palavra da mensagem", self.termo or "")
+
+        def buscar():
+            termo = " ".join(campo.get_text().split())
+            if termo:
+                self.buscar(termo)
+        campo.connect("activate", lambda _e: buscar())
+        c.pack_start(campo, False, False, 0)
+        c.pack_start(rotulo("A busca é feita no provedor, em todas as contas da lista.", "fraco"), False, False, 0)
+        self.pagina("Buscar", c, self.sair_da_busca, botao("Buscar", buscar, "principal", icone="edit-find-symbolic"))
+        campo.grab_focus()
+        teclado("Show")
+
+    def sair_da_busca(self):
+        self.ver("entrada", self.conta)
+
+    def buscar(self, termo):
+        if self.rodando:
+            return self.avisar("Atualizando as mensagens. Tente em um instante.")
+        self.termo, self.achadas, self.mostradas, self.ha_mais, self.falha = termo, [], None, False, None
+        ativas = self.ativas()
+        self.rodando = len(ativas)
+        self.voltar_lista()
+
+        def chegou(l):
+            self.rodando -= 1
+            if self.termo == termo:
+                self.achadas = sorted(self.achadas + l, key=lambda m: -m["data"])
+                self.na_lista() and self.desenhar()
+            elif not self.rodando:
+                self.atualizar()
+
+        def falhou(e):
+            chegou([])
+            self.avisar(str(e))
+        for c in ativas:
+            self.rodar(lambda c=c: c.buscar(termo), chegou, falhou)
+
+    def fechar_busca(self):
+        self.avisar("")
+        self.ver("entrada", self.conta)
+
+    # Pastas e contas
+    def menu(self):
+        c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=8)
+        grade = Gtk.Grid(column_spacing=6, row_spacing=6, column_homogeneous=True)
+
+        def ir(papel, conta):
+            self.avisar("")
+            self.ver(papel, conta)
+        for n, (papel, icone) in enumerate(PASTAS):
+            b = botao(correio.PAPEIS[papel], lambda p=papel: ir(p, self.conta), *(["principal"] if papel == self.papel else []), icone=icone)
+            b.set_hexpand(True)
+            grade.attach(b, n % 2, n // 2, 1, 1)
+        c.pack_start(grade, False, False, 0)
+        c.pack_start(rotulo("Contas", "fraco"), False, False, 0)
+        if len(self.contas) > 1:
+            c.pack_start(botao("Todas as contas", lambda: ir("entrada", None), *(["principal"] if self.conta is None else [])), False, False, 0)
+        for conta in self.contas.values():
+            l = Gtk.Box(spacing=6)
+            b = botao(conta.email, lambda i=conta.id: ir("entrada", i), *(["principal"] if self.conta == conta.id else []))
+            b.get_child().set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+            l.pack_start(b, True, True, 0)
+            l.pack_start(botao(f"_Remover {conta.email}", lambda x=conta: self.remover(x), icone="user-trash-symbolic"), False, False, 0)
+            c.pack_start(l, False, False, 0)
+        c.pack_start(botao("Conectar outra conta", self.escolher_provedor, icone="list-add-symbolic"), False, False, 0)
+        self.pagina("Pastas e contas", rolavel(c), self.voltar_lista)
+
+    def remover(self, conta):
+        def tirar():
+            if self.pendente and self.pendente[1]["conta"] == conta.id:
+                self.confirmar_pendente(esperar=True)
+            del self.contas[conta.id]
+            self.conta = None
+            self.rodar(lambda: (conta.fechar(), correio.desconectar(conta.id)), lambda _r: self.entrada())
+        self.abrir_folha("Tirar esta conta do aparelho?", ("Não", None, None), ("Tirar", "user-trash-symbolic", tirar, "perigo"),
+                         detalhe=f"{conta.email}\n\nA senha e as mensagens guardadas aqui são apagadas. No provedor, nada muda.")
+
+    # Conectar
+    def escolher_provedor(self):
+        grade = Gtk.Grid(column_spacing=8, row_spacing=8, column_homogeneous=True, margin=8)
+        opcoes = [("Gmail", lambda: self.tela_conta("gmail")), ("Outlook e Hotmail", self.outlook), ("Yahoo", lambda: self.tela_conta("yahoo")),
+                  ("iCloud", lambda: self.tela_conta("icloud")), ("Outro provedor", lambda: self.tela_conta(None))]
+        for n, (nome, acao) in enumerate(opcoes):
+            b = botao(nome, acao)
+            b.set_size_request(-1, 58)
+            b.set_hexpand(True)
+            grade.attach(b, n % 2, n // 2, 2 if n == 4 else 1, 1)
+        self.pagina("Conectar conta", rolavel(grade), self.menu if self.contas else self.close)
+
+    def outlook(self):
+        self.abrir_folha("Outlook e Hotmail ainda não", ("Entendi", None, None, "principal"),
+                         detalhe="A Microsoft só aceita o login feito no site dela. Essa parte chega em uma próxima versão do raspOS.")
+
+    def reconectar(self, conta):
+        self.avisar("")
+        p = conta.d.get("provedor")
+        self.tela_conta(p if p in correio.PROVEDORES else None, conta.d)
+
+    def tela_conta(self, p, velha=None):
+        prov = correio.PROVEDORES.get(p)
+        c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin=4)
+        endereco = self.campo("voce@exemplo.com", velha["email"] if velha else "")
+        endereco.set_input_purpose(Gtk.InputPurpose.EMAIL)
+        senha = self.campo("Senha de app deste aparelho" if prov else "Senha do email")
+        senha.set_visibility(False)
+        senha.set_input_purpose(Gtk.InputPurpose.PASSWORD)
+        senha.set_icon_from_icon_name(Gtk.EntryIconPosition.SECONDARY, "view-reveal-symbolic")
+        senha.set_icon_tooltip_text(Gtk.EntryIconPosition.SECONDARY, "Mostrar a senha")
+        senha.connect("icon-press", lambda *_a: senha.set_visibility(not senha.get_visibility()))
+        nome = self.campo("Como aparece para quem recebe", velha.get("nome", "") if velha else "")
+        for n, e in (("Email", endereco), ("Senha", senha), ("Nome", nome)):
+            c.pack_start(com_nome(n, e), False, False, 0)
+        servidores = []
+        if prov:
+            l = Gtk.Box(spacing=10)
+            qr = self.qr(prov["senha"])
+            if qr:
+                l.pack_start(qr, False, False, 0)
+            t = rotulo(prov["ajuda"], "fraco")
+            t.set_valign(Gtk.Align.CENTER)
+            l.pack_start(t, True, True, 0)
+            c.pack_start(l, False, False, 0)
+        else:
+            c.pack_start(rotulo("O raspOS encontra os servidores sozinho. Se o seu provedor passou os endereços, preencha abaixo.", "fraco"),
+                         False, False, 0)
+            for tipo, dica in (("imap", "imap.exemplo.com:993"), ("smtp", "smtp.exemplo.com:465")):
+                e = self.campo(dica, "{}:{}".format(*velha[tipo]) if velha else "")
+                servidores.append(e)
+                c.pack_start(com_nome("Receber" if tipo == "imap" else "Enviar", e), False, False, 0)
+        conectar = botao("Conectar", lambda: ir(), "principal")
+
+        def ir():
+            pares = []
+            for e, padrao in zip(servidores, (993, 465)):
+                host, _, porta = e.get_text().strip().partition(":")
+                if host:
+                    if porta and not porta.isdigit():
+                        return self.avisar("A porta do servidor precisa ser um número, como em imap.exemplo.com:993.")
+                    pares.append((host, int(porta or padrao)))
+            if len(pares) == 1:
+                return self.avisar("Preencha os dois servidores ou deixe os dois vazios.")
+            email = endereco.get_text().strip()
+            if correio.da_microsoft(email):
+                return self.outlook()
+            teclado("Hide")
+            conectar.set_sensitive(False)
+            conectar.set_label("Conectando…")
+            segredo = senha.get_text()
+
+            def certo(d):
+                antiga = self.contas.get(d["id"])
+                self.contas[d["id"]] = correio.Conta(d)
+                if antiga:
+                    self.rodar(antiga.fechar)
+                senha.set_text("")
+                self.conta = None
+                self.ver("entrada")
+                self.avisar(f"{d['email']} conectada.")
+
+            def errado(e):
+                if vez == self.vez:
+                    conectar.set_sensitive(True)
+                    conectar.set_label("Conectar")
+                    self.abrir_folha("Não conectou", ("Voltar", None, None, "principal"), detalhe=str(e))
+            self.rodar(lambda: correio.conectar(email, segredo, nome.get_text(), *(pares or (None, None))), certo, errado)
+        vez = self.pagina(prov["nome"] if prov else "Outro provedor", rolavel(c), self.escolher_provedor, conectar)
+
+    def qr(self, url):
+        try:
+            png = subprocess.run(["qrencode", "-t", "PNG", "-s", "3", "-m", "2", "-o", "-", url], capture_output=True, timeout=5).stdout
+            l = GdkPixbuf.PixbufLoader()
+            l.write(png)
+            l.close()
+            img = Gtk.Image.new_from_pixbuf(l.get_pixbuf())
+            img.get_accessible().set_name(f"Código QR de {url}")
+            return img
+        except (OSError, subprocess.SubprocessError, GLib.Error) as e:
+            print("qr:", e, flush=True)
+
+
+def com_prefixo(prefixo, assunto):
+    return assunto if assunto.lower().startswith((prefixo.lower(), "fwd: " if prefixo == "Enc: " else "re: ")) else prefixo + assunto
+
+
+def juntar(l):
+    return ", ".join(correio.email.utils.formataddr(x, "utf-8") if x[0].isascii() else x[1] for x in l)
+
+
+def citar(m, msg):
+    texto = correio.sem_links(msg.texto)[:8000]
+    d = datetime.datetime.fromtimestamp(m["data"])
+    return f"Em {d:%d/%m/%Y às %H:%M}, {msg.de[0] or msg.de[1]} escreveu:\n" + "\n".join(f"> {l}" for l in texto.split("\n"))
+
+
+class App(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="br.raspos.Email", flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+
+    def do_command_line(self, linha):
+        j = self.get_active_window()
+        if not j:
+            css = Gtk.CssProvider()
+            css.load_from_data(CSS)
+            Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme", True)
+            j = Janela(self)
+        url = next((a for a in linha.get_arguments()[1:] if a.lower().startswith("mailto:")), None)
+        j.present()
+        if url and not j.rascunho:
+            j.mailto(url)
+        return 0
+
+
+if __name__ == "__main__":
+    GLib.set_prgname("raspos-email")
+    sys.exit(App().run(sys.argv))
