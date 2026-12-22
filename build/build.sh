@@ -13,7 +13,7 @@ PACOTES=(
 	python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-wnck-3.0 libgl1-mesa-dri
 	onboard dconf-gsettings-backend gsettings-desktop-schemas
 	adwaita-icon-theme hicolor-icon-theme librsvg2-common fonts-cantarell fonts-dejavu-core fonts-liberation
-	chromium chromium-sandbox chromium-l10n pcmanfm gvfs udisks2 polkitd lxterminal mousepad galculator lxtask gpicview mpv
+	chromium chromium-sandbox chromium-l10n gvfs udisks2 polkitd lxterminal mousepad galculator lxtask mpv
 	alsa-utils rfkill iw wpasupplicant
 )
 
@@ -65,9 +65,7 @@ dtc -q -I dts -O dtb -o "$R/boot/firmware/overlays/raspos35-ips.dtbo" /build/ips
 
 passo 'Configurando o sistema'
 H="$R/home/dietpi/.config"
-mkdir -p "$H/pcmanfm/default" "$H/libfm" "$H/lxterminal"
-printf '[config]\nsingle_click=1\n[ui]\nbig_icon_size=48\nsmall_icon_size=24\n' > "$H/libfm/libfm.conf"
-printf '[ui]\nalways_show_tabs=0\nside_pane_mode=hidden;places\nview_mode=icon\nshow_statusbar=0\ntoolbar=navigation;home;\n' > "$H/pcmanfm/default/pcmanfm.conf"
+mkdir -p "$H/lxterminal"
 printf '[general]\nfontname=DejaVu Sans Mono 9\nhidemenubar=true\nhidescrollbar=true\nbgcolor=rgb(20,24,28)\nfgcolor=rgb(237,239,241)\n' > "$H/lxterminal/lxterminal.conf"
 chown -R 1000:1000 "$R/home/dietpi"
 # Som na saida P2: o DietPi bloqueia o modulo por padrao

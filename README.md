@@ -4,9 +4,32 @@
 
 DietPi (Debian 13) com interface de toque em português para telas de 3,5" (480x320) no Raspberry Pi 3B+.
 
-![Tela inicial](docs/telas/01-inicio.png)
+<p align="center"><img src="docs/telas/01-inicio.png" alt="Tela inicial do raspOS" width="480"></p>
 
-Veja todas as telas em **[brunovdl.github.io/raspOS](https://brunovdl.github.io/raspOS/)**.
+**[Site](https://brunovdl.github.io/raspOS/)** · **[Baixar a imagem](https://github.com/brunovdl/raspOS/releases/latest/download/raspOS.img.xz)** · **[Novidades](NOVIDADES.md)**
+
+## O que ele faz
+
+- **Lume:** assistente em português que mora na barra. Responde, roda comandos, baixa arquivos e avisa quando algo vai mal. A IA roda no próprio Pi ou, se você quiser, no Groq.
+- **Casa:** luzes e ventiladores Smart Life (Tuya) pela rede local, sem depender da internet.
+- **Arquivos e Fotos:** explorador e visualizador próprios, feitos para o dedo. Segurar um arquivo abre o menu dele.
+- **Tempo:** previsão por hora e por dia, com a temperatura de agora sempre na barra.
+- **RaspOStore:** o catálogo do DietPi com descrições em português, instalação com um toque e barra de progresso.
+- **Atualização pela tela:** as versões novas chegam pela internet, sem regravar o cartão.
+
+| ![Lume](docs/telas/35-lume.png)<br>Lume | ![Casa](docs/telas/29-casa.png)<br>Casa | ![Tempo](docs/telas/39-tempo.png)<br>Tempo |
+| :---: | :---: | :---: |
+| ![Arquivos](docs/telas/42-arquivos-menu.png)<br>Arquivos | ![Fotos](docs/telas/18-fotos.png)<br>Fotos | ![RaspOStore](docs/telas/20-loja.png)<br>RaspOStore |
+
+Todas as telas estão no [site](https://brunovdl.github.io/raspOS/#todas), que também tem uma simulação para tocar. As capturas são de um Raspberry Pi 3B+ real, com nomes, redes e fotos de exemplo.
+
+### Apps
+
+| App | Origem |
+| --- | --- |
+| Tela inicial, Ajustes, Casa, Tempo, Lume, RaspOStore, Arquivos, Fotos | Próprios do raspOS (Python e GTK 3) |
+| Internet, Terminal, Texto, Calculadora, Tarefas | Chromium, LXTerminal, Mousepad, Galculator e LXTask |
+| Teclado na tela | Onboard, com um ajuste para os acentos e símbolos |
 
 ## Instalar
 1. Baixe a [última versão da imagem](https://github.com/brunovdl/raspOS/releases/latest/download/raspOS.img.xz) (`raspOS.img.xz`). Não precisa descompactar.
@@ -19,7 +42,13 @@ Tela em branco ou com cores erradas: veja o [LEIA-ME.txt](build/LEIA-ME.txt), qu
 
 ## Atualizar um aparelho
 **Ajustes > Atualizar o raspOS**, ou por SSH: `sudo raspos-atualizar instalar`.
+
+| ![Procurar a versão nova](docs/telas/08-atualizar.png)<br>Procurar a versão nova | ![Atualizando](docs/telas/32-atualizando.png)<br>Atualizando |
+| :---: | :---: |
+
 Para voltar a uma versão: `sudo raspos-atualizar instalar 1.1.0`.
+
+A atualização não remove programas. Quem instalou antes da 1.11.0 ainda tem o PCManFM e o GPicView, que o raspOS não usa mais. Para apagar: `sudo apt purge pcmanfm gpicview`.
 
 Quem gravou a imagem 1.0.0 precisa instalar o primeiro pacote uma única vez, no Terminal do Pi:
 
@@ -30,21 +59,22 @@ sudo apt install ./raspos_1.1.1_all.deb
 sudo reboot
 ```
 
-## Lançar uma versão
-A logo e as imagens da abertura saem de `marca/gerar.py` e `marca/abertura.py`.
-A página do projeto sai de `marca/pagina.modelo.html` com `python marca/pagina.py`; as capturas ficam em `docs/telas`.
+## Arquivos e Fotos
+Segure um arquivo ou pasta para copiar, recortar, colar, renomear, excluir, marcar vários ou ver os detalhes. Segurar num espaço vazio, ou tocar nos três pontos, abre o menu da pasta.
 
-1. Mude os arquivos em `overlay/` (a pasta espelha o sistema do Pi).
-2. Programas novos necessários vão em `build/dependencias.txt`.
-3. Aumente o número em `VERSAO` e descreva as mudanças em `NOVIDADES.md`.
-4. Refaça a página com `python marca/pagina.py`: versão, novidades e número de apps entram sozinhos.
-5. Envie o commit para a `main`. Sem mudar `VERSAO`, nada é publicado.
+| ![Pasta](docs/telas/41-arquivos-pasta.png)<br>Pasta | ![Colar em outra pasta](docs/telas/43-arquivos-colar.png)<br>Colar em outra pasta | ![Marcar vários](docs/telas/44-arquivos-marcar.png)<br>Marcar vários |
+| :---: | :---: | :---: |
+| ![Desfazer](docs/telas/45-arquivos-desfazer.png)<br>Desfazer | ![Locais](docs/telas/48-arquivos-locais.png)<br>Locais | ![Galeria](docs/telas/49-fotos-galeria.png)<br>Galeria |
 
-O GitHub baixa o DietPi oficial, monta o pacote e a imagem, testa a imagem no emulador e só então publica o Release. Os aparelhos passam a ver a versão nova.
-Para testar a montagem sem publicar, envie o commit para o ramo `imagem`.
+- Colar nunca substitui: um nome repetido vira “nome (2)”. Mover entre discos só apaga o original depois da cópia completa.
+- Excluir manda para a Lixeira do próprio disco. Num pendrive, o espaço só volta depois de esvaziar a Lixeira.
+- Pelo terminal: `raspos-arquivos [pasta]` e `raspos-fotos [arquivo]`.
 
 ## Casa
 Controla interruptores Smart Life (Tuya) pela rede local. O serviço `raspos-casa` guarda as chaves dos aparelhos em `/var/lib/raspos/casa/` (só o usuário `dietpi` lê) e atende a tela em `127.0.0.1:8130`.
+
+| ![Um cartão por cômodo](docs/telas/29-casa.png)<br>Um cartão por cômodo | ![Luz e velocidade do ventilador](docs/telas/30-casa-comodo.png)<br>Luz e velocidade do ventilador |
+| :---: | :---: |
 
 - Ligar a conta: abra a Casa, ou rode `sudo raspos-casa conectar` com o Access ID e o Access Secret de um projeto Cloud em [iot.tuya.com](https://iot.tuya.com) vinculado ao app Smart Life.
 - Pelo terminal: `raspos-casa estado`, `raspos-casa luz sala sim`, `raspos-casa ventilador sala 2`, `raspos-casa desligar-tudo`.
@@ -57,6 +87,9 @@ Usa a biblioteca [tinytuya](https://github.com/jasonacox/tinytuya) (MIT), em `ov
 
 O Lume é o assistente do raspOS. Ele mora na barra (o rostinho ao lado do logo) e roda num modelo de IA pequeno (Qwen3 0.6B) dentro do próprio Pi, sem nuvem.
 
+| ![Comando sem volta pede confirmação](docs/telas/36-lume-confirmar.png)<br>Comando sem volta pede confirmação | ![Baixa fotos e arquivos](docs/telas/53-lume-foto.png)<br>Baixa fotos e arquivos | ![Avisa sozinho](docs/telas/37-lume-aviso.png)<br>Avisa sozinho |
+| :---: | :---: | :---: |
+
 Ligar o motor de IA, uma vez só, pelo terminal (leva algumas horas no Pi 3B+):
 
 ```
@@ -65,6 +98,9 @@ sudo systemctl restart raspos-lume
 ```
 
 Ou use uma IA de fora, mais rápida e esperta: em **Ajustes do Lume > Inteligência > Groq**, aponte o celular para o QR code, cole a [chave da API](https://console.groq.com/keys) e escolha o modelo. As mensagens, os nomes dos cômodos e o resultado dos comandos vão para a empresa escolhida. A chave fica em `/var/lib/raspos/lume-chaves.json`, que só o root lê. Sem internet, o Lume volta para a IA local.
+
+| ![Escolher a inteligência](docs/telas/50-lume-inteligencia.png)<br>Escolher a inteligência | ![Chave pelo celular](docs/telas/52-lume-chave.png)<br>Chave pelo celular | ![Modelos do Groq](docs/telas/51-lume-modelos.png)<br>Modelos do Groq |
+| :---: | :---: | :---: |
 
 - Acompanhar o que ele faz: `sudo raspos-lume ver`
 - Memória, diário e artigos: `/mnt/armazenamento/lume` (se houver um SSD montado ali) ou `/var/lib/raspos/lume`
@@ -83,6 +119,9 @@ A tela do Pi abre no navegador, com mouse e teclado. Na primeira vez ele pergunt
 **Ajustes > Memória extra** cria um arquivo de troca de 512 MB ou 1 GB em `/var/swap-raspos`, usado só depois da memória comprimida (zram). Por SSH: `sudo raspos-ctl memoria 512` (ou `0` para desligar).
 
 ## RaspOStore
+| ![Categoria](docs/telas/25-loja-categoria.png)<br>Categoria | ![Página do app](docs/telas/26-loja-app.png)<br>Página do app | ![Instalando](docs/telas/34-loja-instalando.png)<br>Instalando |
+| :---: | :---: | :---: |
+
 O catálogo vem do DietPi instalado no aparelho. Descrições, avisos e ícones ficam em `loja/apps.txt`; depois de mudar, rode:
 
 ```
@@ -91,6 +130,19 @@ node loja/gerar.mjs lista.txt
 ```
 
 Ícones: [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) e [Simple Icons](https://simpleicons.org). As marcas pertencem aos seus donos.
+
+## Lançar uma versão
+A logo e as imagens da abertura saem de `marca/gerar.py` e `marca/abertura.py`.
+A página do projeto sai de `marca/pagina.modelo.html` com `python marca/pagina.py`; as capturas ficam em `docs/telas`.
+
+1. Mude os arquivos em `overlay/` (a pasta espelha o sistema do Pi).
+2. Programas novos necessários vão em `build/dependencias.txt`.
+3. Aumente o número em `VERSAO` e descreva as mudanças em `NOVIDADES.md`.
+4. Refaça a página com `python marca/pagina.py`: versão, novidades e número de apps entram sozinhos.
+5. Envie o commit para a `main`. Sem mudar `VERSAO`, nada é publicado.
+
+O GitHub baixa o DietPi oficial, monta o pacote e a imagem, testa a imagem no emulador e só então publica o Release. Os aparelhos passam a ver a versão nova.
+Para testar a montagem sem publicar, envie o commit para o ramo `imagem`.
 
 ## Gerar a imagem no seu PC
 Só para desenvolvimento. Coloque a imagem `DietPi_RPi234.img` nesta pasta, abra o Docker Desktop e rode `.\gerar-imagem.ps1`.

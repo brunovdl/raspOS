@@ -66,9 +66,9 @@ nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:clamp(20px,3vw,40px)}na
 @media(max-width:760px){.hero,.duo,.lado{grid-template-columns:minmax(0,1fr)}.var{grid-template-columns:repeat(2,minmax(0,1fr))}.logos{grid-template-columns:minmax(0,1fr)}.cores{grid-template-columns:repeat(2,minmax(0,1fr))}.cores div{padding-top:32px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.tela *{animation:none!important}}
 </style></head><body>
-<header><nav><a href="#lume">Lume</a><a href="#casa">Casa</a><a href="#tempo">Tempo</a><a href="#loja">RaspOStore</a><a href="#novidades">Novidades</a><a href="#instalar">Instalar</a><a href="#todas">Telas</a><a href="#marca">Marca</a></nav>
+<header><nav><a href="#lume">Lume</a><a href="#casa">Casa</a><a href="#tempo">Tempo</a><a href="#arquivos">Arquivos</a><a href="#loja">RaspOStore</a><a href="#novidades">Novidades</a><a href="#instalar">Instalar</a><a href="#todas">Telas</a><a href="#marca">Marca</a></nav>
 <div class="hero"><div><h1>O Raspberry Pi na ponta do dedo</h1>
-<p>O raspOS é um sistema em português para o Raspberry Pi 3B+ com tela de toque de 3,5 polegadas. Tem um assistente que mora na barra, controla as luzes da casa, instala apps com um toque e recebe novidades sem regravar o cartão.</p>
+<p>O raspOS é um sistema em português para o Raspberry Pi 3B+ com tela de toque de 3,5 polegadas. Tem um assistente que mora na barra, controla as luzes da casa, organiza arquivos e fotos com o dedo, instala apps com um toque e recebe novidades sem regravar o cartão.</p>
 <a class="bt" href="#instalar">Baixar o raspOS</a>
 <button id="repetir">Ver a abertura de novo</button></div>
 <div><div class="pi"><div class="tela" id="boot" aria-label="Simulação do raspOS: toque na tela para usar">
@@ -77,11 +77,13 @@ nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:clamp(20px,3vw,40px)}na
 
 <section id="lume" class="pale"><div class="lado"><div><h2>Lume: um assistente que mora no sistema</h2>
 <p>O Lume fica na barra, ao lado do logo. Um toque no rosto dele abre a conversa por cima de qualquer app. Ele responde em português e roda comandos no terminal. Também lê a temperatura e o espaço dos discos, conta a previsão, acende as luzes da Casa e pesquisa na Wikipédia.</p>
-<p>A inteligência roda no próprio Pi, sem nuvem. Ele fica de olho no aparelho e abre a conversa sozinho se algo der errado.</p>
+<p>A inteligência roda no próprio Pi, sem nuvem. Quem quiser respostas em segundos pode ligar o Groq, com a própria chave. Ele fica de olho no aparelho e abre a conversa sozinho se algo der errado.</p>
 <div class="caras"><figure><img src="overlay/usr/local/share/raspos/lume/normal.svg" alt="Lume tranquilo" width="64" height="64"><figcaption>tranquilo</figcaption></figure><figure><img src="overlay/usr/local/share/raspos/lume/pensando.svg" alt="Lume pensando" width="64" height="64"><figcaption>pensando</figcaption></figure><figure><img src="overlay/usr/local/share/raspos/lume/feliz.svg" alt="Lume feliz" width="64" height="64"><figcaption>feliz</figcaption></figure><figure><img src="overlay/usr/local/share/raspos/lume/preocupado.svg" alt="Lume preocupado" width="64" height="64"><figcaption>preocupado</figcaption></figure><figure><img src="overlay/usr/local/share/raspos/lume/dormindo.svg" alt="Lume dormindo" width="64" height="64"><figcaption>dormindo</figcaption></figure></div></div>
 <div class="pi"><div class="tela"><img src="docs/telas/35-lume.png" alt="Conversa com o Lume sobre temperatura, chuva, kernel e Santos Dumont" style="animation:none"></div></div></div>
 <div class="duo"><figure><div class="tela"><img src="docs/telas/36-lume-confirmar.png" alt="O Lume pede confirmação para apagar uma pasta, com os botões Não e Pode rodar" style="animation:none"></div><figcaption><b>Nada sem volta sem você</b>Apagar ou formatar pede confirmação na tela</figcaption></figure>
-<figure><div class="tela"><img src="docs/telas/37-lume-aviso.png" alt="O Lume avisa que o Pi está a 73 graus" style="animation:none"></div><figcaption><b>Avisa sozinho</b>Calor, disco cheio ou SSD desconectado abrem a conversa</figcaption></figure></div></section>
+<figure><div class="tela"><img src="docs/telas/37-lume-aviso.png" alt="O Lume avisa que o Pi está a 73 graus" style="animation:none"></div><figcaption><b>Avisa sozinho</b>Calor, disco cheio ou SSD desconectado abrem a conversa</figcaption></figure>
+<figure><div class="tela"><img src="docs/telas/53-lume-foto.png" alt="O Lume baixou uma foto de praia, com miniatura e os botões Abrir e Ver na pasta" style="animation:none"></div><figcaption><b>Baixa fotos e arquivos</b>O arquivo chega na conversa, pronto para abrir</figcaption></figure>
+<figure><div class="tela"><img src="docs/telas/51-lume-modelos.png" alt="Lista de modelos do Groq para escolher com um toque" style="animation:none"></div><figcaption><b>IA de fora, se você quiser</b>Escolha o modelo do Groq com um toque. Com ela ligada, as mensagens saem do aparelho</figcaption></figure></div></section>
 
 <section id="casa"><div class="lado"><div><h2>Casa: as luzes e os ventiladores na palma da mão</h2>
 <p>Os interruptores Smart Life (Tuya) da casa aparecem na tela do Pi, um cartão por cômodo. O controle é pela rede de casa: responde na hora e continua funcionando sem internet.</p>
@@ -92,7 +94,14 @@ nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:clamp(20px,3vw,40px)}na
 <div class="duo"><figure><div class="tela"><img src="docs/telas/39-tempo.png" alt="Tempo com 28 graus e garoa, previsão por hora e por dia" style="animation:none"></div><figcaption><b>Agora, por hora e por dia</b>Chance de chuva em cada hora</figcaption></figure>
 <figure><div class="tela"><img src="docs/telas/40-tempo-local.png" alt="Escolha do local da previsão: pela rede ou por uma cidade" style="animation:none"></div><figcaption><b>Você escolhe o local</b>Automático pela rede ou qualquer cidade</figcaption></figure></div></section>
 
-<section id="loja"><div class="lado"><div><h2>RaspOStore: instalar um app é tocar em um botão</h2>
+<section id="arquivos"><div class="lado"><div><h2>Arquivos e Fotos: feitos para o dedo, não para o mouse</h2>
+<p>O raspOS tem o próprio explorador de arquivos e o próprio visualizador de fotos, desenhados para a tela pequena.</p>
+<ol class="passos"><li><b>Segure um arquivo</b> e o menu abre: copiar, recortar, colar, renomear, excluir, marcar vários e detalhes.</li><li><b>Vá até a pasta de destino</b> e toque em Colar aqui. Nada é substituído: um nome repetido vira “nome (2)”.</li><li><b>Excluiu sem querer?</b> Toque em Desfazer, ou restaure depois pela Lixeira.</li></ol></div>
+<div class="pi"><div class="tela"><img src="docs/telas/42-arquivos-menu.png" alt="Menu do arquivo Lago.jpg com Copiar, Recortar, Colar, Renomear, Excluir, Marcar vários, Abrir e Detalhes" style="animation:none"></div></div></div>
+<div class="duo"><figure><div class="tela"><img src="docs/telas/48-arquivos-locais.png" alt="Locais: pasta pessoal, armazenamento, Lixeira e sistema" style="animation:none"></div><figcaption><b>Locais</b>Pasta pessoal, SSD, pendrives e Lixeira em um toque</figcaption></figure>
+<figure><div class="tela"><img src="docs/telas/18-fotos.png" alt="Foto de um pôr do sol em tela cheia, com setas e botão de girar" style="animation:none"></div><figcaption><b>Fotos</b>Deslize para passar e gire com um botão</figcaption></figure></div></section>
+
+<section id="loja" class="pale"><div class="lado"><div><h2>RaspOStore: instalar um app é tocar em um botão</h2>
 <p>A loja traz o catálogo do DietPi, com 214 apps, para dentro da tela. Cada um tem descrição em português, e a busca funciona com ou sem acento. Os que não rodam neste aparelho aparecem como incompatíveis e não podem ser instalados.</p>
 <ol class="passos"><li><b>Procure</b> por nome ou por assunto, como “música” ou “câmera”.</li><li><b>Toque em Instalar</b> e acompanhe a barra de progresso. Você pode sair da loja: a instalação continua.</li><li><b>Abra</b> pelo ícone, que já aparece na tela inicial, ou pelo navegador de outro aparelho da casa.</li></ol></div>
 <div class="pi"><div class="tela"><img src="docs/telas/25-loja-categoria.png" alt="RaspOStore com Icecast, Jellyfin, Kavita e Kodi" style="animation:none"></div></div></div>
@@ -117,42 +126,43 @@ nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:clamp(20px,3vw,40px)}na
 <li><img src="overlay/usr/local/share/raspos/loja/icones/grafana.png" alt="" width="48" height="48"><span>Grafana</span></li>
 </ul><p class="nota">Alguns apps são pesados para 1 GB de memória ou pedem uma tela maior. A loja avisa antes de instalar.</p></section>
 
-<section id="dia" class="pale"><div><h2>O dia a dia cabe em 480 por 320</h2><p>Navegador, arquivos, texto, fotos, som e Wi-Fi, com alvos grandes para o dedo e teclado virtual. Os ajustes ficam no menu do logo, e a tela inicial, só com os seus apps.</p></div>
+<section id="dia"><div><h2>O dia a dia cabe em 480 por 320</h2><p>Navegador, texto, terminal, calculadora, som e Wi-Fi, com alvos grandes para o dedo e teclado virtual. Os ajustes ficam no menu do logo, e a tela inicial, só com os seus apps.</p></div>
 <div class="duo"><figure><div class="tela"><img src="docs/telas/16-abertos.png" alt="Lista de apps abertos com ícone, nome e botão de fechar" style="animation:none"></div><figcaption><b>Apps abertos</b>Toque no nome para voltar ao app ou no ✕ para fechar</figcaption></figure>
 <figure><div class="tela"><img src="docs/telas/22-internet.png" alt="Navegador aberto, com uso do sistema na barra" style="animation:none"></div><figcaption><b>Barra sempre à vista</b>Processador, temperatura e memória em tempo real</figcaption></figure></div></section>
 
-<section><div><h2>Sempre dá para ver o que está acontecendo</h2><p>Instalar um app ou atualizar o sistema mostra uma barra de progresso com a etapa, a porcentagem e o tempo. E, quando a memória aperta, dá para usar um pedaço do cartão como memória extra.</p></div>
+<section class="pale"><div><h2>Sempre dá para ver o que está acontecendo</h2><p>Instalar um app ou atualizar o sistema mostra uma barra de progresso com a etapa, a porcentagem e o tempo. E, quando a memória aperta, dá para usar um pedaço do cartão como memória extra.</p></div>
 <div class="duo"><figure><div class="tela"><img src="docs/telas/34-loja-instalando.png" alt="Instalando Jellyfin, com barra de progresso em 54%" style="animation:none"></div><figcaption><b>Instalando um app</b>A barra avança a cada etapa da instalação</figcaption></figure>
 <figure><div class="tela"><img src="docs/telas/33-memoria.png" alt="Memória extra com as opções Desligada, 512 MB e 1 GB" style="animation:none"></div><figcaption><b>Memória extra</b>Ajustes > Memória extra, sem reiniciar</figcaption></figure></div></section>
 
-<section class="pale"><div><h2>Da tomada à tela inicial em cerca de 20 segundos</h2><p>Os gomos acendem enquanto o sistema carrega. Se algo falhar, o texto técnico volta a aparecer para mostrar o problema.</p></div>
+<section><div><h2>Da tomada à tela inicial em cerca de 20 segundos</h2><p>Os gomos acendem enquanto o sistema carrega. Se algo falhar, o texto técnico volta a aparecer para mostrar o problema.</p></div>
 <div class="duo"><figure><div class="tela"><img src="docs/telas/23-ligando.png" alt="Framboesa com parte dos gomos acesos" style="animation:none"></div><figcaption><b>Ligando</b>O progresso se baseia no tempo da última vez</figcaption></figure>
 <figure><div class="tela"><img src="docs/telas/24-encerrando.png" alt="Framboesa apagada com o texto Encerrando" style="animation:none"></div><figcaption><b>Desligando</b>O aviso fica na tela até o sistema parar</figcaption></figure></div></section>
 
-<section id="novidades"><div class="lado alto"><div><h2>O que mudou na versão 1.10.0</h2><p>Os aparelhos recebem a versão nova pela internet, sem regravar o cartão.</p>
+<section id="novidades" class="pale"><div class="lado alto"><div><h2>O que mudou na versão 1.11.0</h2><p>Os aparelhos recebem a versão nova pela internet, sem regravar o cartão.</p>
 <a class="bt" href="https://github.com/brunovdl/raspOS/releases">Todas as versões</a></div>
-<ul class="lista"><li>Lume com IA de fora, opcional: em Ajustes do Lume &gt; Inteligência, escolha o Groq e o modelo com um toque. As respostas saem em segundos e ele faz tarefas de vários passos.</li><li>A chave da API entra pelo celular: aponte a câmera para o QR code na tela e cole a chave. Ela fica só no aparelho.</li><li>Sem internet ou com o limite do Groq esgotado, o Lume volta sozinho para a IA local e avisa.</li><li>Tela do Pi no computador: no Windows, o comando <code>tela</code> abre a tela no navegador, com mouse e teclado, por uma conexão SSH.</li><li>Segurança: mais comandos sem volta pedem confirmação, chaves e senhas dos interruptores são escondidas da conversa, e sites abertos no navegador não conseguem mandar no Lume.</li></ul></div></section>
+<ul class="lista"><li>Arquivos: novo explorador feito para o toque. Segure um arquivo ou pasta para copiar, recortar, colar, renomear, excluir, marcar vários ou ver os detalhes.</li><li>Excluir manda para a Lixeira, com o botão Desfazer. Colar nunca substitui um arquivo com o mesmo nome: a cópia vira “nome (2)”.</li><li>Em Locais ficam a pasta pessoal, o SSD, os pendrives (com Ejetar) e a Lixeira.</li><li>A imagem não traz mais o PCManFM e o GPicView, substituídos pelos apps Arquivos e Fotos.</li><li>Corrigido: depois de mandar uma mensagem ao Lume, a interface ficava usando o processador sem parar, o que esquentava o Pi e deixava tudo mais lento.</li></ul></div></section>
 
-<section id="instalar" class="pale"><div><h2>Baixe, grave no cartão e ligue</h2><p>A imagem já vem pronta: sistema, interface e RaspOStore. Feita para o Raspberry Pi 3B+ com tela de 3,5 polegadas encaixada nos pinos GPIO (chip ILI9486).</p></div>
+<section id="instalar"><div><h2>Baixe, grave no cartão e ligue</h2><p>A imagem já vem pronta: sistema, interface e RaspOStore. Feita para o Raspberry Pi 3B+ com tela de 3,5 polegadas encaixada nos pinos GPIO (chip ILI9486).</p></div>
 <div class="duo texto"><div><h3>Instalar</h3><ol class="passos"><li><a href="https://github.com/brunovdl/raspOS/releases/latest/download/raspOS.img.xz">Baixe a imagem do raspOS</a>. Não precisa descompactar.</li><li>Abra o <a href="https://www.raspberrypi.com/software/">Raspberry Pi Imager</a>, escolha o seu Raspberry Pi e, em sistema operacional, a última opção: <b>Usar imagem personalizada</b>.</li><li>Selecione o arquivo <b>raspOS.img.xz</b> e o cartão, de 8 GB ou mais. Grave sem personalizar. Tudo o que estiver no cartão é apagado.</li><li>Coloque o cartão no Pi, ligue e toque nos alvos para calibrar.</li></ol>
-<a class="bt" href="https://github.com/brunovdl/raspOS/releases/latest/download/raspOS.img.xz">Baixar o raspOS 1.10.0</a><p class="nota">A senha inicial é <b>dietpi</b>. Troque em Ajustes antes de usar em rede pública.</p></div>
+<a class="bt" href="https://github.com/brunovdl/raspOS/releases/latest/download/raspOS.img.xz">Baixar o raspOS 1.11.0</a><p class="nota">A senha inicial é <b>dietpi</b>. Troque em Ajustes antes de usar em rede pública.</p></div>
 <div><h3>Atualizar</h3><ol class="passos"><li>Conecte o aparelho à internet.</li><li>Abra <b>Ajustes</b> e toque em <b>Atualizar o raspOS</b>.</li><li>Toque em <b>Atualizar agora</b>. A interface reabre sozinha.</li></ol><p class="nota">Não precisa gravar o cartão de novo. Vale da versão 1.1.0 em diante; na 1.0.0, siga o <a href="https://github.com/brunovdl/raspOS#atualizar-um-aparelho">guia de atualização</a>.</p></div></div></section>
 
-<section class="gal" id="todas"><div><h2>Todas as telas</h2><p>Versão 1.10.0, capturada em um Raspberry Pi 3B+ real, em 480x320. Os nomes de rede, os IPs, a conversa e a cidade são exemplos.</p></div><div id="telas"></div></section>
+<section class="gal pale" id="todas"><div><h2>Todas as telas</h2><p>Versão 1.11.0, capturada em um Raspberry Pi 3B+ real, em 480x320. Os nomes de rede, os IPs, a conversa, a cidade, os arquivos e as fotos são exemplos.</p></div><div id="telas"></div></section>
 <script>{
 const G=[["Início e janelas",[["01-inicio","Tela inicial"],["31-menu","Menu do raspOS, no logo"],["27-personalizar","Personalizar a tela inicial"],["28-adicionar","Trazer um ícone de volta"],["16-abertos","Apps abertos"],["19-teclado","Teclado virtual"]]],
 ["Conexão, som e energia",[["03-wifi","Wi-Fi"],["04-wifi-senha","Senha do Wi-Fi"],["05-som","Som"],["06-energia","Desligar"]]],
 ["Ajustes",[["07-ajustes","Ajustes"],["07b","Ajustes, rolado"],["08-atualizar","Atualizar o raspOS"],["32-atualizando","Atualizando, com progresso"],["33-memoria","Memória extra"],["21-calibrar","Calibrar toque"],["09-girar","Girar a tela"],["10-senha","Trocar senha"],["11-sobre","Sobre"]]],
-["Lume",[["35-lume","Conversa com o Lume"],["36-lume-confirmar","Confirmação de um comando"],["37-lume-aviso","Aviso do Lume"],["38-lume-ajustes","Ajustes do Lume"]]],
+["Lume",[["35-lume","Conversa com o Lume"],["36-lume-confirmar","Confirmação de um comando"],["37-lume-aviso","Aviso do Lume"],["53-lume-foto","Foto baixada pelo Lume"],["38-lume-ajustes","Ajustes do Lume"],["50-lume-inteligencia","Escolher a inteligência"],["52-lume-chave","Chave pelo celular"],["51-lume-modelos","Modelos do Groq"]]],
 ["Tempo",[["39-tempo","Tempo"],["40-tempo-local","Local da previsão"]]],
+["Arquivos e Fotos",[["13-arquivos","Pasta pessoal"],["41-arquivos-pasta","Pasta com fotos"],["42-arquivos-menu","Menu ao segurar um arquivo"],["43-arquivos-colar","Colar em outra pasta"],["44-arquivos-marcar","Marcar vários"],["45-arquivos-desfazer","Desfazer a exclusão"],["46-arquivos-renomear","Renomear"],["47-arquivos-detalhes","Detalhes"],["48-arquivos-locais","Locais"],["49-fotos-galeria","Galeria de fotos"],["18-fotos","Foto em tela cheia"]]],
 ["Casa",[["29-casa","Casa"],["30-casa-comodo","Cômodo e velocidade do ventilador"]]],
 ["RaspOStore",[["20-loja","Loja de apps"],["25-loja-categoria","Categoria"],["26-loja-app","Página do app"],["34-loja-instalando","Instalando um app"]]],
-["Programas",[["22-internet","Internet"],["13-arquivos","Arquivos"],["12-terminal","Terminal"],["14-texto","Texto"],["18-fotos","Fotos"],["15-calc","Calculadora"],["17-tarefas","Tarefas"]]]];
+["Programas",[["22-internet","Internet"],["12-terminal","Terminal"],["14-texto","Texto"],["15-calc","Calculadora"],["17-tarefas","Tarefas"]]]];
 document.getElementById("telas").innerHTML=G.map(([g,l])=>`<h3>${g}</h3><div class="grade">${l.map(([a,n,o])=>`<figure><img src="docs/telas/${a}.png" loading="lazy" alt="Tela ${n}" width="480" height="320"><figcaption><b>${n}</b>${o?`<span class="obs">${o}</span>`:""}</figcaption></figure>`).join("")}</div>`).join("");
 /* Simulação do raspOS com telas reais capturadas no Pi: áreas de toque e um passeio automático */
 const X=[455,0,25,32,"inicio"],XL=[438,38,42,26,"inicio"],LOGO=[0,0,40,34,"menu"],LUME=[44,0,40,34,"lume"],CLIMA=[284,0,52,34,"tempo"];
 const T={
-inicio:{a:[LOGO,LUME,CLIMA,[30,44,68,88,"casa"],[146,44,68,88,"tempo"],[30,238,68,82,"loja"]],l:"Tela inicial: toque num app, no logo ou no rostinho do Lume"},
+inicio:{a:[LOGO,LUME,CLIMA,[30,44,68,88,"casa"],[146,44,68,88,"tempo"],[30,238,68,82,"loja"],[380,44,72,88,"arquivos"]],l:"Tela inicial: toque num app, no logo ou no rostinho do Lume"},
 menu:{a:[[0,40,200,36,"inicio"],[0,200,200,36,"ajustes"],[200,34,280,286,"inicio"],[0,76,200,120,"inicio"],[0,250,200,40,"inicio"]],l:"O menu do logo: tela inicial, Wi-Fi, som, tarefas, ajustes e desligar"},
 lume:{a:[XL,LOGO,LUME,[30,286,420,30,"lume-confirmar"],[430,286,50,30,"lume-confirmar"]],l:"O Lume responde sobre o Pi, o tempo e o mundo. Toque no campo para pedir algo"},
 "lume-confirmar":{a:[XL,LOGO,[12,260,224,26,"lume"],[242,260,228,26,"lume-feito"]],l:"Você pediu: “Apague a pasta fotos-velhas”. Comandos sem volta pedem confirmação"},
@@ -163,12 +173,17 @@ casa:{a:[X,LOGO,LUME,[14,130,216,66,"casa-cozinha"],[368,42,106,48,"casa-tudo"]]
 tempo:{a:[X,LOGO,LUME],l:"Tempo: agora, por hora e pelos próximos dias. A temperatura também fica na barra"},
 loja:{a:[X,LOGO,LUME,[8,258,464,50,"loja-app"]],l:"RaspOStore: mais de 200 apps em português. Toque em Música e vídeo"},
 "loja-app":{a:[X,LOGO,LUME,[8,44,50,52,"loja"]],l:"Cada app tem descrição e um botão Instalar, com barra de progresso"},
+arquivos:{a:[X,LOGO,LUME,[188,84,90,84,"arquivos-pasta"]],l:"Arquivos: a pasta pessoal. Toque em Imagens"},
+"arquivos-pasta":{a:[X,LOGO,LUME,[4,42,46,36,"arquivos"],[8,84,460,90,"arquivos-menu"]],l:"Segure um arquivo para abrir o menu dele"},
+"arquivos-menu":{a:[X,LOGO,LUME,[30,128,104,62,"arquivos-colar"],[0,270,480,50,"arquivos-pasta"]],l:"Copiar, recortar, renomear, excluir… Toque em Copiar"},
+"arquivos-colar":{a:[X,LOGO,LUME,[188,84,90,84,"arquivos-pasta"]],l:"Vá até a pasta de destino e toque em Colar aqui"},
 ajustes:{a:[X,LOGO,LUME],l:"Ajustes: atualizar o sistema, calibrar o toque, girar a tela e mais"}};
-const PASSEIO=[[64,16],[200,300],[355,272],[459,50],[64,86],[120,162],[420,66],[467,12],[178,86],[467,12],[20,16],[100,218],[467,12],[64,280],[240,283],[30,70],[467,12]];
+const PASSEIO=[[64,16],[200,300],[355,272],[459,50],[64,86],[120,162],[420,66],[467,12],[178,86],[467,12],[415,80],[232,110],[140,110],[82,159],[467,12],[20,16],[100,218],[467,12],[64,280],[240,283],[30,70],[467,12]];
 const b=document.getElementById("boot"),img=document.getElementById("demo"),areas=document.getElementById("areas"),dedo=document.getElementById("dedo"),leg=document.getElementById("legenda");
-Object.keys(T).forEach(k=>{new Image().src=`docs/demo/${k}.png`});
+const TELA={arquivos:"telas/13-arquivos","arquivos-pasta":"telas/41-arquivos-pasta","arquivos-menu":"telas/42-arquivos-menu","arquivos-colar":"telas/43-arquivos-colar"},foto=k=>`docs/${TELA[k]||"demo/"+k}.png`;
+Object.keys(T).forEach(k=>{new Image().src=foto(k)});
 let atual="inicio",tour=null,passo=0;
-function ir(k,inicio){atual=k;img.src=`docs/demo/${k}.png`;if(!inicio)img.style.animation="none";leg.textContent=T[k].l;
+function ir(k,inicio){atual=k;img.src=foto(k);if(!inicio)img.style.animation="none";leg.textContent=T[k].l;
 areas.innerHTML=T[k].a.map(([x,y,w,h,d])=>`<button style="left:${x/4.8}%;top:${y/3.2}%;width:${w/4.8}%;height:${h/3.2}%" data-ir="${d}" aria-label="Ir para ${d}"></button>`).join("")}
 function alvo(x,y){return T[atual].a.find(([ax,ay,w,h])=>x>=ax&&x<ax+w&&y>=ay&&y<ay+h)}
 function tocar(x,y){dedo.style.left=x/4.8+"%";dedo.style.top=y/3.2+"%";dedo.style.opacity=1;dedo.classList.remove("toque");void dedo.offsetWidth;dedo.classList.add("toque")}

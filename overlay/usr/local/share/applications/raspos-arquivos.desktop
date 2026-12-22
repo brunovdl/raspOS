@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Arquivos
+Exec=raspos-arquivos %U
+Icon=system-file-manager
+NoDisplay=true
+MimeType=inode/directory;

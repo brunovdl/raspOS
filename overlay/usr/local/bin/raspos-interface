@@ -96,7 +96,7 @@ APPS = [
     ("Casa", "raspos-casa-symbolic", "laranja", "casa"),
     ("Tempo", "weather-few-clouds-symbolic", "azul", "tempo"),
     ("Internet", "web-browser-symbolic", "azul", ["chromium"]),
-    ("Arquivos", "folder-symbolic", "laranja", ["pcmanfm"]),
+    ("Arquivos", "folder-symbolic", "laranja", ["raspos-arquivos"]),
     ("Terminal", "utilities-terminal-symbolic", "cinza", [TERMINAL]),
     ("Texto", "accessories-text-editor-symbolic", "verde", ["mousepad"]),
     ("Fotos", "image-x-generic-symbolic", "laranja", ["raspos-fotos"]),
@@ -122,7 +122,7 @@ OCULTOS = {"chromium.desktop", "pcmanfm.desktop", "lxterminal.desktop", "org.xfc
            "mpv.desktop", "gpicview.desktop", "lxsession-default-apps.desktop", "libfm-pref-apps.desktop"}
 
 # Classe da janela -> nome do app na tela inicial
-NOMES = {"chromium": "Internet", "pcmanfm": "Arquivos", "lxterminal": "Terminal", "mousepad": "Texto",
+NOMES = {"chromium": "Internet", "raspos-arquivos": "Arquivos", "pcmanfm": "Arquivos", "lxterminal": "Terminal", "mousepad": "Texto",
          "galculator": "Calculadora", "lxtask": "Tarefas", "raspos-fotos": "Fotos", "gpicview": "Fotos"}
 
 
@@ -168,7 +168,10 @@ def ctl(*args, entrada=None):
 
 def em_segundo_plano(funcao, depois):
     """Roda funcao() em outra thread e entrega o resultado a depois() na interface."""
-    threading.Thread(target=lambda: GLib.idle_add(depois, funcao()), daemon=True).start()
+    def entregar(r):
+        depois(r)
+        return False  # o GLib repete sem parar uma função que devolve algo verdadeiro
+    threading.Thread(target=lambda: GLib.idle_add(entregar, funcao()), daemon=True).start()
 
 
 def com_classe(w, *classes):
@@ -224,7 +227,7 @@ def abrir_arquivo(caminho):
         Gio.AppInfo.launch_default_for_uri(GLib.filename_to_uri(caminho), None)
     except GLib.Error as e:
         print("sem app para", caminho, e, flush=True)
-        abrir(["pcmanfm", os.path.dirname(caminho)])
+        abrir(["raspos-arquivos", os.path.dirname(caminho)])
 
 
 def abrir(cmd):
@@ -2024,7 +2027,7 @@ class Lume(Pagina):
                 print("miniatura:", e, flush=True)
         botoes = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, valign=Gtk.Align.CENTER)
         botoes.pack_start(botao("Abrir", lambda: ir(lambda: abrir_arquivo(caminho)), "acao", "principal"), False, False, 0)
-        botoes.pack_start(botao("Ver na pasta", lambda: ir(lambda: abrir(["pcmanfm", os.path.dirname(caminho)])), "acao"),
+        botoes.pack_start(botao("Ver na pasta", lambda: ir(lambda: abrir(["raspos-arquivos", os.path.dirname(caminho)])), "acao"),
                           False, False, 0)
         linha.pack_start(botoes, False, False, 0)
         return linha
@@ -2079,7 +2082,7 @@ class Lume(Pagina):
                  rotulo("Com “não”, o Lume roda tudo como root sem perguntar. Comandos que surgem depois de ler "
                         "a internet sempre pedem confirmação.", "fraco", "pequeno"),
                  botao("Trocar o meu nome", self.pedir_nome, "acao"),
-                 botao("Abrir a memória e o diário do Lume", lambda: abrir(["pcmanfm", e.get("pasta", "/")]), "acao"),
+                 botao("Abrir a memória e o diário do Lume", lambda: abrir(["raspos-arquivos", e.get("pasta", "/")]), "acao"),
                  botao("Apagar a conversa", lambda: em_segundo_plano(lambda: lume("/limpar", {}),
                                                                       lambda _r: self.conversa()), "acao"),
                  botao("Voltar", self.conversa, "acao", "principal"))

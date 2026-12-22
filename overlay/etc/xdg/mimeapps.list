@@ -5,3 +5,4 @@ image/gif=raspos-fotos.desktop
 image/webp=raspos-fotos.desktop
 image/bmp=raspos-fotos.desktop
 application/pdf=chromium.desktop
+inode/directory=raspos-arquivos.desktop

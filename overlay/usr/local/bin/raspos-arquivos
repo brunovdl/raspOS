@@ -1,0 +1,849 @@
+#!/usr/bin/python3
+"""Arquivos do raspOS: explorador para telas pequenas de toque. Segurar um arquivo abre o menu dele.
+
+Uso: raspos-arquivos [pasta ou arquivo]
+"""
+import errno
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402
+
+CASA = os.path.expanduser("~")
+SSD = "/mnt/armazenamento"
+LIXEIRA = "trash:///"
+FOTOS = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp")
+MINIATURAS = 100  # por pasta
+MARCA = "#2f6fce"
+CSS = b"""
+window, .fundo { background: #14181c; color: #edeff1; }
+iconview { background: #14181c; color: #edeff1; font-size: 12px; }
+button { border: none; box-shadow: none; background: #35414a; color: #edeff1; border-radius: 10px; min-height: 38px;
+  padding: 0 10px; }
+button image + label { padding-left: 6px; }
+button:active { background: #4a5661; }
+button:disabled { color: #6b7780; background: #222a30; }
+.barra { background: #0c0f11; padding: 4px; }
+.barra button { min-height: 34px; }
+.principal { background: #2f6fce; }
+.perigo { background: #b83a3a; }
+.titulo { font-weight: bold; }
+.fraco { color: #a9b4bc; font-size: 12px; }
+.sombra { background: rgba(0, 0, 0, 0.6); }
+.folha { background: #222a30; border-radius: 14px; }
+entry { min-height: 36px; background: #0c0f11; color: #edeff1; border: 1px solid #4a5661; border-radius: 8px; }
+progressbar trough, progressbar progress { min-height: 10px; border-radius: 5px; }
+"""
+
+
+class Cancelado(Exception):
+    pass
+
+
+def com_classe(w, *classes):
+    for c in classes:
+        w.get_style_context().add_class(c)
+    return w
+
+
+def rotulo(texto, *classes, linhas=0):
+    r = com_classe(Gtk.Label(label=texto, xalign=0, wrap=True), *classes)
+    r.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+    if linhas:
+        r.set_lines(linhas)
+        r.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+    return r
+
+
+def botao(texto, acao, *classes, icone=None):
+    b = com_classe(Gtk.Button(), *classes)
+    if icone:
+        b.set_image(Gtk.Image.new_from_icon_name(icone, Gtk.IconSize.LARGE_TOOLBAR))
+        b.set_always_show_image(True)
+        b.get_accessible().set_name(texto)
+    if not icone or texto[:1] != "_":  # "_Nome" = só o ícone, com o nome para acessibilidade
+        b.set_label(texto)
+    b.connect("clicked", lambda _b: acao())
+    return b
+
+
+def teclado(metodo):
+    subprocess.Popen(["dbus-send", "--type=method_call", "--dest=org.onboard.Onboard", "/org/onboard/Onboard/Keyboard",
+                      f"org.onboard.Onboard.Keyboard.{metodo}"])
+
+
+def tamanho(n):
+    for u in ("bytes", "KB", "MB", "GB"):
+        if n < 1024 or u == "GB":
+            return f"{n:.0f} {u}" if u == "bytes" or n >= 100 else f"{n:.1f} {u}".replace(".", ",")
+        n /= 1024
+
+
+def motivo(e):
+    """Erro do sistema em português simples."""
+    if isinstance(e, GLib.Error):
+        for codigo, texto in ((Gio.IOErrorEnum.PERMISSION_DENIED, errno.EACCES), (Gio.IOErrorEnum.NO_SPACE, errno.ENOSPC),
+                              (Gio.IOErrorEnum.EXISTS, errno.EEXIST), (Gio.IOErrorEnum.NOT_FOUND, errno.ENOENT),
+                              (Gio.IOErrorEnum.READ_ONLY, errno.EROFS), (Gio.IOErrorEnum.BUSY, errno.EBUSY),
+                              (Gio.IOErrorEnum.NOT_AUTHORIZED, errno.EPERM)):
+            if e.matches(Gio.io_error_quark(), codigo):
+                return motivo(OSError(texto, ""))
+        return e.message
+    return {errno.EACCES: "sem permissão", errno.EPERM: "sem permissão", errno.ENOSPC: "falta espaço no disco",
+            errno.EEXIST: "já existe algo com esse nome", errno.ENOENT: "o arquivo não está mais lá",
+            errno.EROFS: "o disco só permite leitura", errno.EBUSY: "o disco está em uso",
+            errno.EIO: "o disco falhou ou foi retirado", errno.EFBIG: "grande demais para esse disco",
+            errno.ENAMETOOLONG: "nome longo demais", errno.EINVAL: "o disco não aceita esse nome"
+            }.get(getattr(e, "errno", None), str(e))
+
+
+def nome_livre(pasta, nome):
+    """Caminho que ainda não existe: "foto.jpg", "foto (2).jpg"…"""
+    base, fim = (nome, "") if os.path.isdir(os.path.join(pasta, nome)) else os.path.splitext(nome)
+    n, caminho = 1, os.path.join(pasta, nome)
+    while os.path.lexists(caminho):
+        n += 1
+        caminho = os.path.join(pasta, f"{base} ({n}){fim}")
+    return caminho
+
+
+def apagar(caminho):
+    if os.path.isdir(caminho) and not os.path.islink(caminho):
+        shutil.rmtree(caminho)
+    else:
+        os.unlink(caminho)
+
+
+def medir(caminho):
+    if os.path.islink(caminho) or not os.path.isdir(caminho):
+        return os.lstat(caminho).st_size
+    return sum(os.lstat(os.path.join(p, a)).st_size for p, _, arquivos in os.walk(caminho) for a in arquivos)
+
+
+def copiar(de, para, avancou):
+    """Copia arquivo, atalho ou pasta inteira. avancou(bytes) pode levantar Cancelado."""
+    if os.path.islink(de):
+        os.symlink(os.readlink(de), para)
+    elif os.path.isdir(de):
+        os.mkdir(para)
+        for nome in os.listdir(de):
+            copiar(os.path.join(de, nome), os.path.join(para, nome), avancou)
+    elif os.path.isfile(de):
+        with open(de, "rb") as a, open(para, "xb") as b:
+            while bloco := a.read(1 << 20):
+                b.write(bloco)
+                avancou(len(bloco))
+            b.flush()
+            os.fsync(b.fileno())  # "pronto" só depois de estar mesmo no pendrive
+    else:
+        return  # soquetes e afins não se copiam
+    try:
+        shutil.copystat(de, para, follow_symlinks=False)
+    except OSError:
+        pass  # pendrive FAT não guarda permissões
+
+
+def transferir(de, pasta, mover, avancou):
+    """Copia ou move para a pasta e devolve o caminho novo. Só apaga a origem depois da cópia completa."""
+    if (os.path.realpath(pasta) + "/").startswith(os.path.realpath(de) + "/") and not os.path.islink(de):
+        raise OSError("não dá para colocar uma pasta dentro dela mesma")
+    if mover and os.path.realpath(os.path.dirname(de)) == os.path.realpath(pasta):
+        return de
+    para = nome_livre(pasta, os.path.basename(de))
+    if mover:
+        try:
+            os.rename(de, para)
+            return para
+        except OSError as e:
+            if e.errno != errno.EXDEV:
+                raise
+    try:
+        copiar(de, para, avancou)
+    except BaseException:
+        if os.path.lexists(para):
+            apagar(para)
+        raise
+    if mover:
+        apagar(de)
+    return para
+
+
+class Item:
+    def __init__(self, arquivo, info):
+        self.arquivo, self.nome = arquivo, info.get_display_name()
+        self.caminho = arquivo.get_path()
+        self.pasta = info.get_file_type() == Gio.FileType.DIRECTORY
+        self.tipo = info.get_attribute_string("standard::fast-content-type") or "application/octet-stream"
+        self.tamanho = info.get_attribute_uint64("standard::size")
+        self.data = info.get_attribute_uint64("time::modified")
+        self.origem = info.get_attribute_byte_string("trash::orig-path")
+
+
+class Janela(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="Arquivos")
+        self.set_default_size(480, 282)
+        self.local, self.itens, self.marcados, self.vez = Gio.File.new_for_path(CASA), [], None, 0
+        self.levar, self.mover = [], False  # o que foi copiado ou recortado
+        self.vigia, self.relendo, self.aviso, self.trabalho, self.icones = None, 0, 0, False, {}
+        self.discos = Gio.VolumeMonitor.get()
+        for s in ("mount-added", "mount-removed", "volume-added", "volume-removed"):
+            self.discos.connect(s, lambda *_a: self.discos_mudaram())
+        camadas = Gtk.Overlay()
+        self.add(camadas)
+        tudo = com_classe(Gtk.Box(orientation=Gtk.Orientation.VERTICAL), "fundo")
+        camadas.add(tudo)
+        # Topo
+        topo = com_classe(Gtk.Box(spacing=6), "barra")
+        self.volta = botao("_Voltar", self.subir, icone="go-previous-symbolic")
+        self.titulo = com_classe(Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.START), "titulo")
+        self.mais = botao("_Mais opções", self.menu_pasta, icone="view-more-symbolic")
+        topo.pack_start(self.volta, False, False, 0)
+        topo.pack_start(self.titulo, True, True, 0)
+        topo.pack_start(botao("Locais", self.locais, icone="drive-harddisk-symbolic"), False, False, 0)
+        topo.pack_start(self.mais, False, False, 0)
+        tudo.pack_start(topo, False, False, 0)
+        # Conteúdo
+        self.pilha = Gtk.Stack()
+        self.modelo = Gtk.ListStore(GdkPixbuf.Pixbuf, str, str)
+        self.grade = Gtk.IconView(model=self.modelo, selection_mode=Gtk.SelectionMode.NONE, item_width=82, margin=4,
+                                  item_padding=4, column_spacing=2, row_spacing=2, activate_on_single_click=True)
+        figura = Gtk.CellRendererPixbuf(height=52)
+        nome = Gtk.CellRendererText(xalign=0.5, yalign=0, alignment=Pango.Alignment.CENTER, wrap_width=78,
+                                    wrap_mode=Pango.WrapMode.WORD_CHAR)
+        for celula, coluna, prop in ((figura, 0, "pixbuf"), (nome, 1, "text")):
+            self.grade.pack_start(celula, False)
+            self.grade.add_attribute(celula, prop, coluna)
+            self.grade.add_attribute(celula, "cell-background", 2)
+        self.grade.connect("item-activated", lambda _g, p: self.tocou(self.itens[p.get_indices()[0]]))
+        self.segurar = Gtk.GestureLongPress(widget=self.grade, propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        self.segurar.connect("pressed", self.segurou)
+        self.rolagem = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self.rolagem.add(self.grade)
+        self.vazia = Gtk.EventBox()
+        self.vazia_texto = com_classe(Gtk.Label(justify=Gtk.Justification.CENTER, wrap=True), "fraco")
+        self.vazia.add(self.vazia_texto)
+        self.segurar_vazia = Gtk.GestureLongPress(widget=self.vazia)
+        self.segurar_vazia.connect("pressed", lambda *_a: self.menu_pasta())
+        self.lista_locais = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=8)
+        rola = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        rola.add(self.lista_locais)
+        for n, w in (("grade", self.rolagem), ("vazia", self.vazia), ("locais", rola)):
+            self.pilha.add_named(w, n)
+        tudo.pack_start(self.pilha, True, True, 0)
+        self.rodape = com_classe(Gtk.Box(spacing=6), "barra")
+        tudo.pack_start(self.rodape, False, False, 0)
+        # Menu por cima de tudo; tocar fora fecha
+        self.sombra = com_classe(Gtk.EventBox(), "sombra")
+        self.sombra.connect("button-press-event", lambda *_a: self.fechar_folha() or True)
+        self.folha = com_classe(Gtk.EventBox(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER), "folha")
+        self.folha.connect("button-press-event", lambda *_a: True)
+        self.sombra.add(self.folha)
+        camadas.add_overlay(self.sombra)
+        self.connect("key-press-event", lambda _w, e: e.keyval == Gdk.KEY_Escape and self.fechar_folha())
+        self.show_all()
+        self.sombra.hide()
+        self.situacao()
+
+    # Navegação
+    def na_lixeira(self):
+        return self.local.get_uri_scheme() == "trash"
+
+    def ir(self, arquivo, destaque=None):
+        """Mostra uma pasta (Gio.File)."""
+        self.local, self.marcados = arquivo, None
+        caminho = arquivo.get_path()
+        nome = "Lixeira" if self.na_lixeira() else {CASA: "Pasta pessoal", SSD: "Armazenamento", "/": "Sistema"}.get(
+            caminho, arquivo.get_basename())
+        self.titulo.set_text(nome)
+        self.set_title(nome)
+        self.mais.set_sensitive(True)
+        self.volta.set_sensitive(True)
+        if self.vigia:
+            self.vigia.cancel()
+        try:
+            self.vigia = arquivo.monitor_directory(Gio.FileMonitorFlags.NONE, None)
+            self.vigia.connect("changed", lambda *_a: self.mudou())
+        except GLib.Error:
+            self.vigia = None
+        self.rolagem.get_vadjustment().set_value(0)
+        self.ler(destaque)
+        self.situacao()
+
+    def subir(self):
+        if self.pilha.get_visible_child_name() == "locais":
+            return self.ir(self.local)
+        if self.marcados is not None:
+            return self.marcar(None)
+        c = self.local.get_path()
+        raiz = c == CASA or os.path.ismount(c) if c else self.local.get_uri() == LIXEIRA
+        pai = None if raiz else self.local.get_parent()
+        self.ir(pai) if pai else self.locais()
+
+    def mudou(self):
+        """A pasta mudou por fora: relê uma vez só, mesmo com muitos avisos seguidos."""
+        if not self.relendo and self.pilha.get_visible_child_name() != "locais":
+            def reler():
+                self.relendo = 0
+                if self.pilha.get_visible_child_name() != "locais":
+                    self.ler()
+                return False
+            self.relendo = GLib.timeout_add(400, reler)
+
+    def ler(self, destaque=None):
+        self.vez += 1
+        vez, marcados = self.vez, {i.nome for i in self.marcados or ()}
+        posicao = self.rolagem.get_vadjustment().get_value()
+        try:
+            leitor = self.local.enumerate_children(
+                "standard::type,standard::name,standard::display-name,standard::is-hidden,standard::size,"
+                "standard::fast-content-type,time::modified,trash::orig-path", Gio.FileQueryInfoFlags.NONE, None)
+            self.itens = [Item(leitor.get_child(i), i) for i in leitor if not i.get_is_hidden()]
+            erro = None
+        except GLib.Error as e:
+            self.itens, erro = [], motivo(e)
+        self.itens.sort(key=lambda i: (not i.pasta, GLib.utf8_collate_key_for_filename(i.nome.lower(), -1)))
+        if self.marcados is not None:
+            self.marcados = [i for i in self.itens if i.nome in marcados]
+        self.modelo.clear()
+        for i in self.itens:
+            curto = i.nome if len(i.nome) <= 32 else i.nome[:19] + "…" + i.nome[-12:]  # até 3 linhas
+            self.modelo.append((self.icone(i), curto, MARCA if i.nome == destaque or i.nome in marcados else None))
+        if self.itens:
+            self.pilha.set_visible_child_name("grade")
+            n = next((n for n, i in enumerate(self.itens) if i.nome == destaque), None)
+            if n is not None:
+                GLib.idle_add(lambda: self.grade.scroll_to_path(Gtk.TreePath.new_from_indices([n]), False, 0, 0))
+                GLib.timeout_add(2500, lambda: self.pintar() if vez == self.vez else False)
+            else:
+                GLib.idle_add(lambda: self.rolagem.get_vadjustment().set_value(posicao) and False)
+        else:
+            self.vazia_texto.set_text(f"Não consegui abrir esta pasta: {erro}." if erro else "A Lixeira está vazia."
+                                      if self.na_lixeira() else "Pasta vazia.\n\nSegure aqui para colar ou criar uma pasta.")
+            self.pilha.set_visible_child_name("vazia")
+        fila = iter([(n, i) for n, i in enumerate(self.itens) if i.caminho and i.nome.lower().endswith(FOTOS)][:MINIATURAS])
+
+        def proxima():  # uma por vez, para a tela não travar
+            n, i = next(fila, (0, None))
+            if vez != self.vez or not i:
+                return False
+            chave = (i.caminho, i.data)
+            if chave not in self.icones:
+                try:
+                    self.icones[chave] = GdkPixbuf.Pixbuf.new_from_file_at_scale(
+                        i.caminho, 72, 50, True).apply_embedded_orientation()
+                except GLib.Error:
+                    return True
+            self.modelo[n][0] = self.icones[chave]
+            return True
+        GLib.idle_add(proxima)
+
+    def icone(self, i):
+        if (i.caminho, i.data) in self.icones:
+            return self.icones[i.caminho, i.data]
+        chave = "inode/directory" if i.pasta else i.tipo
+        if chave not in self.icones:
+            tema = Gtk.IconTheme.get_default()
+            achado = tema.lookup_by_gicon(Gio.content_type_get_icon(chave), 48, Gtk.IconLookupFlags.FORCE_SIZE) or \
+                tema.lookup_icon("text-x-generic", 48, Gtk.IconLookupFlags.FORCE_SIZE)
+            try:
+                self.icones[chave] = achado and achado.load_icon()
+            except GLib.Error:
+                self.icones[chave] = None
+        return self.icones[chave]
+
+    # Locais
+    def locais(self):
+        self.vez += 1
+        self.marcados = None
+        for w in self.lista_locais.get_children():
+            w.destroy()
+
+        def linha(nome, icone, acao, ejetar=None):
+            l = Gtk.Box(spacing=6)
+            b = botao(nome, acao, icone=icone)
+            b.get_child().set_halign(Gtk.Align.START)
+            l.pack_start(b, True, True, 0)
+            if ejetar:
+                l.pack_start(botao("Ejetar", ejetar, icone="media-eject-symbolic"), False, False, 0)
+            self.lista_locais.pack_start(l, False, False, 0)
+        linha("Pasta pessoal", "user-home-symbolic", lambda: self.ir(Gio.File.new_for_path(CASA)))
+        if os.path.ismount(SSD):
+            linha("Armazenamento", "drive-harddisk-symbolic", lambda: self.ir(Gio.File.new_for_path(SSD)))
+        vistos = {SSD}
+        for v in self.discos.get_volumes():
+            m = v.get_mount()
+            if m and m.get_root().get_path() in vistos:
+                continue
+            if m:
+                vistos.add(m.get_root().get_path())
+            linha(v.get_name(), "media-removable-symbolic", lambda v=v: self.montar(v), m and (lambda m=m: self.ejetar(m)))
+        for m in self.discos.get_mounts():
+            if not m.get_volume() and not m.is_shadowed() and m.get_root().get_path() not in vistos:
+                linha(m.get_name(), "media-removable-symbolic", lambda m=m: self.ir(m.get_root()))
+        linha("Lixeira", "user-trash-symbolic", lambda: self.ir(Gio.File.new_for_uri(LIXEIRA)))
+        linha("Sistema", "computer-symbolic", lambda: self.ir(Gio.File.new_for_path("/")))
+        self.lista_locais.show_all()
+        self.titulo.set_text("Locais")
+        self.set_title("Locais")
+        self.mais.set_sensitive(False)
+        self.volta.set_sensitive(True)
+        self.pilha.set_visible_child_name("locais")
+        self.situacao()
+
+    def discos_mudaram(self):
+        if self.pilha.get_visible_child_name() == "locais":
+            self.locais()
+        elif self.local.get_path() and not self.local.query_exists(None):  # pendrive retirado com a pasta aberta
+            self.locais()
+
+    def montar(self, volume):
+        def pronto(v, r):
+            try:
+                v.mount_finish(r)
+            except GLib.Error as e:
+                return self.avisar(f"Não consegui abrir {v.get_name()}: {motivo(e)}.")
+            self.ir(v.get_mount().get_root())
+        m = volume.get_mount()
+        if m:
+            return self.ir(m.get_root())
+        volume.mount(Gio.MountMountFlags.NONE, Gtk.MountOperation(parent=self), None, pronto)
+
+    def ejetar(self, m):
+        nome, raiz = m.get_name(), m.get_root()
+        if self.local.has_prefix(raiz) or self.local.equal(raiz):
+            if self.vigia:  # a vigia aberta seguraria o pendrive
+                self.vigia.cancel()
+            self.local = Gio.File.new_for_path(CASA)
+
+        def pronto(o, r):
+            try:
+                (o.eject_with_operation_finish if ejeta else o.unmount_with_operation_finish)(r)
+                self.avisar(f"Pode retirar {nome}.")
+            except GLib.Error as e:
+                self.avisar(f"Não deu para ejetar: {motivo(e)}.")
+        ejeta = m.can_eject()
+        (m.eject_with_operation if ejeta else m.unmount_with_operation)(
+            Gio.MountUnmountFlags.NONE, Gtk.MountOperation(parent=self), None, pronto)
+
+    # Toques
+    def pintar(self, *nomes):
+        """Destaca os itens com esses nomes, ou os marcados."""
+        nomes = nomes or {i.nome for i in self.marcados or ()}
+        for n, i in enumerate(self.itens):
+            self.modelo[n][2] = MARCA if i.nome in nomes else None
+        return False
+
+    def tocou(self, i):
+        if self.sombra.get_visible():
+            return
+        if self.marcados is not None:
+            self.marcados.remove(i) if i in self.marcados else self.marcados.append(i)
+            self.pintar()
+            return self.situacao()
+        self.abrir(i)
+
+    def abrir(self, i):
+        if i.pasta:
+            return self.ir(i.arquivo)
+        if self.na_lixeira():
+            return self.menu(i)
+        if i.nome.lower().endswith(FOTOS):
+            return subprocess.Popen(["raspos-fotos", i.caminho], start_new_session=True)
+        try:
+            Gio.AppInfo.launch_default_for_uri(i.arquivo.get_uri(), None)
+        except GLib.Error:
+            self.avisar("Nenhum app instalado abre esse tipo de arquivo.")
+
+    def segurou(self, gesto, x, y):
+        gesto.set_state(Gtk.EventSequenceState.CLAIMED)  # levantar o dedo não abre o arquivo
+        p = self.grade.get_path_at_pos(*self.grade.convert_widget_to_bin_window_coords(int(x), int(y)))
+        if not p:
+            return self.menu_pasta()
+        i = self.itens[p.get_indices()[0]]
+        self.tocou(i) if self.marcados is not None else self.menu(i)
+
+    # Menus
+    def mostrar_folha(self, *itens, em_cima=False):
+        self.limpar(self.folha)
+        caixa = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=10)
+        caixa.set_size_request(400, -1)
+        for w in itens:
+            caixa.pack_start(w, False, False, 0)
+        self.folha.add(caixa)
+        self.folha.set_valign(Gtk.Align.START if em_cima else Gtk.Align.CENTER)
+        self.sombra.show_all()
+
+    def fechar_folha(self):
+        if self.sombra.get_visible():
+            self.sombra.hide()
+            self.limpar(self.folha)
+            teclado("Hide")
+            self.pintar()
+
+    @staticmethod
+    def limpar(caixa):
+        for w in caixa.get_children():
+            w.destroy()
+
+    def acoes(self, *lista, colunas=3):
+        """Grade de botões: (nome, ícone, ação, classe). Ação None deixa o botão apagado."""
+        g = Gtk.Grid(column_homogeneous=True, column_spacing=6, row_spacing=6)
+        for n, (nome, icone, acao, *classe) in enumerate(lista):
+            b = botao(nome, lambda acao=acao: (self.fechar_folha(), acao()), *classe, icone=icone)
+            b.set_image_position(Gtk.PositionType.TOP)
+            b.set_size_request(-1, 58)
+            b.set_sensitive(acao is not None)
+            g.attach(b, n % colunas, n // colunas, 1, 1)
+        return g
+
+    def menu(self, i):
+        self.pintar(i.nome)
+        titulo = rotulo(i.nome, "titulo", linhas=1)
+        if self.na_lixeira():
+            if self.local.get_uri() != LIXEIRA:
+                return self.pintar()  # dentro de uma pasta apagada só dá para olhar
+            return self.mostrar_folha(titulo, self.acoes(
+                ("Restaurar", "edit-undo-symbolic", lambda: self.restaurar([i])),
+                ("Excluir de vez", "edit-delete-symbolic", lambda: self.excluir_de_vez([i]), "perigo"), colunas=2))
+        self.mostrar_folha(titulo, self.acoes(
+            ("Copiar", "edit-copy-symbolic", lambda: self.pegar([i], False)),
+            ("Recortar", "edit-cut-symbolic", lambda: self.pegar([i], True)),
+            ("Colar", "edit-paste-symbolic", (lambda: self.colar(i.caminho if i.pasta else None)) if self.levar else None),
+            ("Renomear", "document-edit-symbolic", lambda: self.renomear(i)),
+            ("Excluir", "user-trash-symbolic", lambda: self.excluir([i]), "perigo"),
+            ("Marcar vários", "object-select-symbolic", lambda: self.marcar([i])),
+            ("Abrir", "document-open-symbolic", lambda: self.abrir(i)),
+            ("Detalhes", "dialog-information-symbolic", lambda: self.detalhes(i)), colunas=4))
+
+    def menu_pasta(self):
+        """Segurar num espaço vazio, ou o botão de três pontos."""
+        if self.na_lixeira():
+            tem = self.itens and self.local.get_uri() == LIXEIRA
+            return self.mostrar_folha(rotulo("Lixeira", "titulo"), self.acoes(
+                ("Esvaziar a Lixeira", "user-trash-symbolic", (lambda: self.excluir_de_vez(self.itens)) if tem else None,
+                 "perigo"), colunas=1))
+        self.mostrar_folha(rotulo(self.titulo.get_text(), "titulo", linhas=1), self.acoes(
+            ("Colar aqui", "edit-paste-symbolic", self.colar if self.levar else None),
+            ("Nova pasta", "folder-new-symbolic", self.nova_pasta),
+            ("Marcar vários", "object-select-symbolic", (lambda: self.marcar([])) if self.itens else None)))
+
+    def perguntar(self, texto, sim, acao):
+        linha = Gtk.Box(spacing=8, homogeneous=True)
+        linha.pack_start(botao("Cancelar", self.fechar_folha), True, True, 0)
+        linha.pack_start(botao(sim, lambda: (self.fechar_folha(), acao()), "perigo"), True, True, 0)
+        self.mostrar_folha(rotulo(texto), linha)
+
+    def pedir_nome(self, titulo, nome, sim, acao, ate=-1):
+        """acao(nome) devolve o texto do erro, ou None quando deu certo."""
+        campo = Gtk.Entry(text=nome)
+        erro = rotulo("", "fraco")
+
+        def salvar(*_a):
+            novo = campo.get_text().strip()
+            if not novo or novo in (".", "..") or "/" in novo or novo.startswith("."):
+                return erro.set_text("Use um nome sem barra e que não comece com ponto.")
+            problema = acao(novo)
+            erro.set_text(f"Não deu: {problema}.") if problema else self.fechar_folha()
+        campo.connect("activate", salvar)
+        campo.connect("button-press-event", lambda *_a: teclado("Show"))
+        linha = Gtk.Box(spacing=8, homogeneous=True)
+        linha.pack_start(botao("Cancelar", self.fechar_folha), True, True, 0)
+        linha.pack_start(botao(sim, salvar, "principal"), True, True, 0)
+        self.mostrar_folha(campo, linha, erro, em_cima=True)
+        campo.set_placeholder_text(titulo)
+        campo.grab_focus()
+        campo.select_region(0, ate)
+        teclado("Show")
+
+    # Ações
+    def marcar(self, itens):
+        self.marcados = itens
+        self.pintar()
+        self.situacao()
+
+    def pegar(self, itens, mover):
+        self.levar, self.mover, self.marcados = [i.caminho for i in itens], mover, None
+        self.pintar()
+        self.situacao()
+
+    def renomear(self, i):
+        base = i.nome if i.pasta else os.path.splitext(i.nome)[0]
+
+        def feito(novo):
+            para = os.path.join(os.path.dirname(i.caminho), novo)
+            if para == i.caminho:
+                return None
+            try:
+                # Em pendrive FAT, trocar só maiúsculas aponta para o mesmo arquivo: isso pode
+                if os.path.lexists(para) and not (novo.lower() == i.nome.lower() and os.path.samefile(para, i.caminho)):
+                    return motivo(OSError(errno.EEXIST, ""))
+                os.rename(i.caminho, para)
+            except OSError as e:
+                return motivo(e)
+            self.levar = [para if c == i.caminho else c for c in self.levar]
+            self.ler(novo)
+            self.situacao()
+        self.pedir_nome("Novo nome", i.nome, "Renomear", feito, len(base))
+
+    def nova_pasta(self):
+        def feito(nome):
+            try:
+                os.mkdir(os.path.join(self.local.get_path(), nome))
+            except OSError as e:
+                return motivo(e)
+            self.ler(nome)
+        self.pedir_nome("Nome da pasta", "Nova pasta", "Criar", feito)
+
+    def detalhes(self, i):
+        tipo = "pasta" if i.pasta else Gio.content_type_get_description(i.tipo)
+        if tipo == "Unknown" or Gio.content_type_is_unknown(i.tipo):
+            tipo = "desconhecido"
+        linhas = [f"Tipo: {tipo}"]
+        medida = rotulo("Tamanho: calculando…" if i.pasta else f"Tamanho: {tamanho(i.tamanho)}")
+        linhas.append(f"Alterado em {time.strftime('%d/%m/%Y às %H:%M', time.localtime(i.data))}")
+        self.mostrar_folha(rotulo(i.nome, "titulo", linhas=2), medida, *map(rotulo, linhas),
+                           rotulo(f"Fica em {os.path.dirname(i.caminho)}", "fraco"), botao("Fechar", self.fechar_folha))
+        if i.pasta:
+            def medir_pasta():
+                try:
+                    texto = f"Tamanho: {tamanho(medir(i.caminho))}"
+                except OSError as e:
+                    texto = f"Tamanho: {motivo(e)}"
+                GLib.idle_add(lambda: medida.set_text(texto) if medida.get_parent() else None)
+            threading.Thread(target=medir_pasta, daemon=True).start()
+
+    def trabalhar(self, texto, tarefa, depois):
+        """Roda tarefa(avancou) fora da interface, com barra e Cancelar. depois(resultado, erro) volta para a tela."""
+        if self.trabalho:
+            return self.avisar("Espere terminar o que já está em andamento.")
+        self.trabalho, parar, feito, total = True, threading.Event(), [0], [0]
+        self.limpar(self.rodape)
+        barra = Gtk.ProgressBar(valign=Gtk.Align.CENTER)
+        self.rodape.pack_start(rotulo(texto, "fraco"), False, False, 4)
+        self.rodape.pack_start(barra, True, True, 0)
+        self.rodape.pack_start(botao("Cancelar", parar.set), False, False, 0)
+        self.rodape.show_all()
+
+        def avancou(n):
+            if parar.is_set():
+                raise Cancelado
+            feito[0] += n
+
+        def andar():
+            if self.trabalho:
+                barra.set_fraction(min(1, feito[0] / total[0])) if total[0] else barra.pulse()
+            return self.trabalho
+        GLib.timeout_add(200, andar)
+
+        def rodar():
+            resultado = erro = None
+            try:
+                resultado = tarefa(avancou, total)
+            except Cancelado:
+                erro = "cancelado"
+            except (OSError, GLib.Error, shutil.Error) as e:
+                print("trabalho:", repr(e), flush=True)
+                erro = motivo(e)
+
+            def fim():
+                self.trabalho = False
+                self.situacao()
+                depois(resultado, erro)
+                return False
+            GLib.idle_add(fim)
+        threading.Thread(target=rodar, daemon=True).start()
+
+    def colar(self, pasta=None):
+        origem, mover, pasta = self.levar, self.mover, pasta or self.local.get_path()
+        feitos = []
+
+        def tarefa(avancou, total):
+            total[0] = sum(medir(c) for c in origem)
+            for c in origem:
+                feitos.append((c, transferir(c, pasta, mover, avancou)))
+
+        def depois(_r, erro):
+            if mover:  # o que já foi movido não está mais na origem
+                self.levar = [c for c in origem if c not in {de for de, _ in feitos}]
+            if self.pilha.get_visible_child_name() != "locais":
+                aqui = self.local.get_path() == pasta and feitos
+                self.ler(os.path.basename(feitos[-1][1]) if aqui else None)
+            n = len(feitos)
+            verbo = ("movido" if mover else "copiado") + ("s" if n != 1 else "")
+            self.avisar(f"Não deu tudo certo: {erro}." if erro and erro != "cancelado" else
+                        "Cancelado." if erro else f"{n} {'item' if n == 1 else 'itens'} {verbo}.")
+        self.trabalhar("Movendo…" if mover else "Copiando…", tarefa, depois)
+
+    def excluir(self, itens):
+        """Vai para a Lixeira, com Desfazer. Onde não há Lixeira, pergunta antes de apagar de vez."""
+        self.marcar(None)
+        foram, sem_lixeira = [], []
+
+        def tarefa(avancou, _total):
+            for i in itens:
+                avancou(0)
+                try:
+                    i.arquivo.trash(None)
+                    foram.append(i)
+                except GLib.Error as e:
+                    if not e.matches(Gio.io_error_quark(), Gio.IOErrorEnum.NOT_SUPPORTED):
+                        raise
+                    sem_lixeira.append(i)
+
+        def depois(_r, erro):
+            self.levar = [c for c in self.levar if c not in {i.caminho for i in foram}]
+            self.ler()
+            if sem_lixeira:
+                self.excluir_de_vez(sem_lixeira, "Este disco não tem Lixeira. ")
+            elif erro:
+                self.avisar(f"Não deu para excluir: {erro}.")
+            else:
+                n = len(foram)
+                self.avisar(f"{n} {'item foi' if n == 1 else 'itens foram'} para a Lixeira.",
+                            ("Desfazer", lambda: self.desfazer(foram)))
+        self.trabalhar("Excluindo…", tarefa, depois)
+
+    def desfazer(self, itens):
+        """Acha na Lixeira a versão mais recente de cada item e devolve ao lugar."""
+        caminhos = {i.caminho for i in itens}
+        achados = {}
+        lixeira = Gio.File.new_for_uri(LIXEIRA)
+        try:
+            leitor = lixeira.enumerate_children("standard::*,time::modified,trash::orig-path,trash::deletion-date",
+                                                Gio.FileQueryInfoFlags.NONE, None)
+            for info in leitor:
+                i, data = Item(leitor.get_child(info), info), info.get_attribute_string("trash::deletion-date") or ""
+                if i.origem in caminhos and data >= achados.get(i.origem, ("",))[0]:
+                    achados[i.origem] = (data, i)
+        except GLib.Error as e:
+            return self.avisar(f"Não consegui abrir a Lixeira: {motivo(e)}.")
+        self.restaurar([i for _, i in achados.values()])
+
+    def restaurar(self, itens):
+        def tarefa(avancou, _total):
+            for i in itens:
+                avancou(0)
+                pasta = os.path.dirname(i.origem)
+                os.makedirs(pasta, exist_ok=True)
+                i.arquivo.move(Gio.File.new_for_path(nome_livre(pasta, os.path.basename(i.origem))),
+                               Gio.FileCopyFlags.NOFOLLOW_SYMLINKS, None, None, None)
+
+        def depois(_r, erro):
+            self.marcar(None)
+            self.ler()
+            self.avisar(f"Não deu para restaurar: {erro}." if erro else "De volta ao lugar de antes." if itens else
+                        "Não achei esse item na Lixeira.")
+        self.trabalhar("Restaurando…", tarefa, depois)
+
+    def excluir_de_vez(self, itens, antes=""):
+        itens = list(itens)
+        quais = f"“{itens[0].nome}”" if len(itens) == 1 else f"{len(itens)} itens"
+
+        def tarefa(avancou, _total):
+            for i in itens:
+                avancou(0)
+                # Na Lixeira, o Gio apaga a pasta inteira de uma vez
+                i.arquivo.delete(None) if i.arquivo.get_uri_scheme() == "trash" else apagar(i.caminho)
+
+        def depois(_r, erro):
+            self.marcar(None)
+            self.ler()
+            self.avisar(f"Não deu para excluir tudo: {erro}." if erro else "Excluído.")
+        self.perguntar(f"{antes}Excluir {quais} de vez? Não dá para desfazer.", "Excluir de vez",
+                       lambda: self.trabalhar("Excluindo…", tarefa, depois))
+
+    # Rodapé
+    def avisar(self, texto, acao=None):
+        """Mensagem no rodapé por alguns segundos, com um botão opcional (nome, ação)."""
+        if self.trabalho:
+            return
+        self.limpar(self.rodape)
+        self.rodape.pack_start(rotulo(texto), True, True, 6)
+        if acao:
+            self.rodape.pack_start(botao(*acao), False, False, 0)
+        self.rodape.show_all()
+        self.aviso += 1
+        vez = self.aviso
+        GLib.timeout_add_seconds(8 if acao else 5, lambda: self.situacao() if vez == self.aviso else False)
+
+    def situacao(self):
+        """Rodapé conforme o momento: itens marcados, itens esperando para colar ou nada."""
+        self.aviso += 1
+        if self.trabalho:
+            return False
+        self.limpar(self.rodape)
+        locais, m = self.pilha.get_visible_child_name() == "locais", self.marcados
+        if m is not None and not locais:
+            self.rodape.pack_start(rotulo(f"{len(m)} de {len(self.itens)}"), True, True, 6)
+            if self.na_lixeira():
+                opcoes = (("Restaurar", "edit-undo-symbolic", lambda: self.restaurar(m)),
+                          ("Excluir", "edit-delete-symbolic", lambda: self.excluir_de_vez(m)))
+            else:
+                opcoes = (("Todos", None, lambda: self.marcar(list(self.itens))),
+                          ("_Copiar", "edit-copy-symbolic", lambda: self.pegar(m, False)),
+                          ("_Recortar", "edit-cut-symbolic", lambda: self.pegar(m, True)),
+                          ("_Excluir", "user-trash-symbolic", lambda: self.excluir(m)))
+            for nome, icone, acao in opcoes:
+                b = botao(nome, acao, icone=icone)
+                b.set_sensitive(bool(m) or nome == "Todos")
+                b.set_size_request(52, -1)
+                self.rodape.pack_start(b, False, False, 0)
+            self.rodape.pack_start(botao("_Parar de marcar", lambda: self.marcar(None), icone="window-close-symbolic"),
+                                   False, False, 0)
+        elif self.levar and not locais and not self.na_lixeira():
+            n = len(self.levar)
+            nome = os.path.basename(self.levar[0]) if n == 1 else f"{n} itens"
+            texto = rotulo(f"{'Mover' if self.mover else 'Copiar'}: {nome}", linhas=1)
+            self.rodape.pack_start(texto, True, True, 6)
+            self.rodape.pack_start(botao("Colar aqui", self.colar, "principal"), False, False, 0)
+            self.rodape.pack_start(botao("_Desistir", lambda: self.pegar([], False), icone="window-close-symbolic"),
+                                   False, False, 0)
+        self.rodape.show_all()
+        self.rodape.set_visible(bool(self.rodape.get_children()))
+        return False
+
+
+class App(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="br.raspos.Arquivos", flags=Gio.ApplicationFlags.HANDLES_OPEN)
+
+    def janela(self):
+        j = self.get_active_window()
+        if not j:
+            css = Gtk.CssProvider()
+            css.load_from_data(CSS)
+            Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme", True)
+            j = Janela(self)
+        j.present()
+        return j
+
+    def do_activate(self):
+        nova = not self.get_active_window()
+        j = self.janela()
+        if nova:
+            j.ir(Gio.File.new_for_path(CASA))
+
+    def do_open(self, arquivos, _quantos, _dica):
+        a, j = arquivos[0], self.janela()
+        j.fechar_folha()
+        if a.query_file_type(Gio.FileQueryInfoFlags.NONE, None) == Gio.FileType.DIRECTORY:
+            j.ir(a)
+        elif a.query_exists(None):
+            j.ir(a.get_parent(), a.get_basename())
+        else:
+            j.ir(Gio.File.new_for_path(CASA))
+
+
+if __name__ == "__main__":
+    GLib.set_prgname("raspos-arquivos")
+    sys.exit(App().run(sys.argv))

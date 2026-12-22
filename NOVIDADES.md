@@ -1,5 +1,12 @@
 # Novidades
 
+## 1.11.0
+- Arquivos: novo explorador feito para o toque. Segure um arquivo ou pasta para copiar, recortar, colar, renomear, excluir, marcar vários ou ver os detalhes.
+- Excluir manda para a Lixeira, com o botão Desfazer. Colar nunca substitui um arquivo com o mesmo nome: a cópia vira “nome (2)”.
+- Em Locais ficam a pasta pessoal, o SSD, os pendrives (com Ejetar) e a Lixeira.
+- A imagem não traz mais o PCManFM e o GPicView, substituídos pelos apps Arquivos e Fotos.
+- Corrigido: depois de mandar uma mensagem ao Lume, a interface ficava usando o processador sem parar, o que esquentava o Pi e deixava tudo mais lento.
+
 ## 1.10.0
 - Lume com IA de fora, opcional: em Ajustes do Lume > Inteligência, escolha o Groq e o modelo com um toque. As respostas saem em segundos e ele faz tarefas de vários passos.
 - A chave da API entra pelo celular: aponte a câmera para o QR code na tela e cole a chave. Ela fica só no aparelho.
