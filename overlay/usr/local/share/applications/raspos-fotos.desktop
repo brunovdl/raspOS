@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Fotos
+Exec=raspos-fotos %f
+Icon=image-x-generic
+NoDisplay=true
+MimeType=image/jpeg;image/png;image/gif;image/webp;image/bmp;

@@ -99,7 +99,7 @@ APPS = [
     ("Arquivos", "folder-symbolic", "laranja", ["pcmanfm"]),
     ("Terminal", "utilities-terminal-symbolic", "cinza", [TERMINAL]),
     ("Texto", "accessories-text-editor-symbolic", "verde", ["mousepad"]),
-    ("Fotos", "image-x-generic-symbolic", "laranja", ["gpicview"]),
+    ("Fotos", "image-x-generic-symbolic", "laranja", ["raspos-fotos"]),
     ("Calculadora", "accessories-calculator-symbolic", "cinza", ["galculator"]),
     ("RaspOStore", "system-software-install-symbolic", "azul", "loja"),
 ]
@@ -123,7 +123,7 @@ OCULTOS = {"chromium.desktop", "pcmanfm.desktop", "lxterminal.desktop", "org.xfc
 
 # Classe da janela -> nome do app na tela inicial
 NOMES = {"chromium": "Internet", "pcmanfm": "Arquivos", "lxterminal": "Terminal", "mousepad": "Texto",
-         "galculator": "Calculadora", "lxtask": "Tarefas", "gpicview": "Fotos"}
+         "galculator": "Calculadora", "lxtask": "Tarefas", "raspos-fotos": "Fotos", "gpicview": "Fotos"}
 
 
 def nome_janela(w):
@@ -187,6 +187,44 @@ def rotulo(texto, *classes):
     r = com_classe(Gtk.Label(label=texto, xalign=0), *classes)
     r.set_line_wrap(True)
     return r
+
+
+CASA_USUARIO = os.path.expanduser("~")
+SSD = "/mnt/armazenamento"
+FOTOS = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp")
+
+
+def preparar_pastas():
+    """Pastas da pessoa no explorador, avisadas aos apps (o Chromium salva em Downloads), e um atalho para o SSD."""
+    try:
+        linhas = []
+        for chave, nome in (("DOCUMENTS", "Documentos"), ("DOWNLOAD", "Downloads"), ("PICTURES", "Imagens"),
+                            ("MUSIC", "Músicas"), ("VIDEOS", "Vídeos")):
+            os.makedirs(f"{CASA_USUARIO}/{nome}", exist_ok=True)
+            linhas.append(f'XDG_{chave}_DIR="$HOME/{nome}"\n')
+        config = f"{CASA_USUARIO}/.config/user-dirs.dirs"
+        if not os.path.exists(config):
+            os.makedirs(os.path.dirname(config), exist_ok=True)
+            with open(config, "w", encoding="utf-8") as f:
+                f.writelines(linhas)
+        atalho = f"{CASA_USUARIO}/Armazenamento"
+        if os.path.ismount(SSD):
+            if not os.path.lexists(atalho):
+                os.symlink(SSD, atalho)
+        elif os.path.islink(atalho) and os.readlink(atalho) == SSD:
+            os.unlink(atalho)
+    except OSError as e:
+        print("pastas:", e, flush=True)
+
+
+def abrir_arquivo(caminho):
+    if caminho.lower().endswith(FOTOS):
+        return abrir(["raspos-fotos", caminho])
+    try:  # xdg-open não reconhece os tipos aqui e manda tudo para o navegador
+        Gio.AppInfo.launch_default_for_uri(GLib.filename_to_uri(caminho), None)
+    except GLib.Error as e:
+        print("sem app para", caminho, e, flush=True)
+        abrir(["pcmanfm", os.path.dirname(caminho)])
 
 
 def abrir(cmd):
@@ -366,7 +404,12 @@ class Barra(Gtk.Window):
                 pendente = (e.get("pendente") or {}).get("id")
                 pediu = pendente and pendente != getattr(self, "lume_pendente", None)
                 self.lume_pendente = pendente
-                if not primeira and (novas or pediu) and not self.painel:
+                pedida = next((m["arquivo"] for m in reversed(novas) if m.get("abrir") and m.get("arquivo")), None)
+                if pedida and not primeira:  # "abre a foto": o chat sai da frente
+                    if self.painel:
+                        self.painel.destroy()
+                    abrir_arquivo(pedida)
+                elif not primeira and (novas or pediu) and not self.painel:
                     self.abrir_lume()
             self.rosto.set_from_pixbuf(avatar(expressao_lume(e), 30))
         em_segundo_plano(lambda: lume(f"/estado?desde={self.lume_visto or 0}", limite=3), mostrar)
@@ -1955,8 +1998,35 @@ class Lume(Pagina):
             l.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
             l.set_halign(Gtk.Align.END if voce else Gtk.Align.START)
             self.por(l)
+            if m.get("arquivo"):
+                self.por(self.anexo(m["arquivo"]))
         rola = self.rolagem.get_vadjustment()
         GLib.timeout_add(80, lambda: rola.set_value(rola.get_upper()) and False)
+
+    def anexo(self, caminho):
+        """Miniatura (se for foto) e botões do arquivo que o Lume salvou."""
+        linha = Gtk.Box(spacing=6, halign=Gtk.Align.START)
+        if not os.path.exists(caminho):
+            linha.pack_start(rotulo("Esse arquivo não está mais aqui.", "fraco", "pequeno"), False, False, 0)
+            return linha
+
+        def ir(acao):
+            acao()
+            self.destroy()
+        if caminho.lower().endswith(FOTOS):
+            try:
+                foto = Gtk.EventBox()
+                foto.add(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(caminho, 130, 84, True)))
+                foto.connect("button-release-event", lambda *_a: ir(lambda: abrir_arquivo(caminho)))
+                linha.pack_start(foto, False, False, 0)
+            except GLib.Error as e:
+                print("miniatura:", e, flush=True)
+        botoes = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, valign=Gtk.Align.CENTER)
+        botoes.pack_start(botao("Abrir", lambda: ir(lambda: abrir_arquivo(caminho)), "acao", "principal"), False, False, 0)
+        botoes.pack_start(botao("Ver na pasta", lambda: ir(lambda: abrir(["pcmanfm", os.path.dirname(caminho)])), "acao"),
+                          False, False, 0)
+        linha.pack_start(botoes, False, False, 0)
+        return linha
 
     def enviar(self):
         texto = self.campo.get_text().strip()
@@ -2279,6 +2349,7 @@ class App:
 
 
 if __name__ == "__main__":
+    preparar_pastas()
     APP = App()
     # Com a tela inicial já desenhada, encerra a abertura gráfica
     GLib.timeout_add(500, lambda: abrir(["/usr/local/sbin/raspos-abertura", "pronto"]))

@@ -1,0 +1,192 @@
+#!/usr/bin/python3
+"""Fotos do raspOS: galeria das pastas Imagens e Downloads e visualizador para telas pequenas de toque.
+
+Uso: raspos-fotos [arquivo]. Com um arquivo, abre nele; as setas passam pelas outras fotos da mesma pasta.
+"""
+import os
+import sys
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402
+
+CASA = os.path.expanduser("~")
+PASTAS = (f"{CASA}/Imagens", f"{CASA}/Downloads")
+FOTOS = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp")
+MAXIMO = 200  # miniaturas na galeria
+CSS = b"""
+* { -gtk-icon-style: symbolic; }
+window { background: #14181c; color: #edeff1; }
+button { border: none; box-shadow: none; background: #35414a; color: #edeff1; border-radius: 10px; min-height: 38px; }
+button:active { background: #4a5661; }
+button:disabled { color: #6b7780; background: #222a30; }
+.miniatura { background: #222a30; padding: 3px; }
+.fundo { background: #0c0f11; padding: 4px; }
+.pequeno { font-size: 11px; color: #a9b4bc; }
+"""
+
+
+def fotos(*pastas):
+    """Fotos das pastas, da mais nova para a mais antiga."""
+    achadas = []
+    for p in pastas:
+        try:
+            achadas += [(e.stat().st_mtime, e.path) for e in os.scandir(p)
+                        if e.name.lower().endswith(FOTOS) and not e.name.startswith(".")]
+        except OSError:
+            pass
+    return [c for _, c in sorted(achadas, reverse=True)]
+
+
+class Janela(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="Fotos")
+        self.set_default_size(480, 282)
+        self.lista, self.n, self.pix, self.vez = [], 0, None, 0
+        self.pilha = Gtk.Stack()
+        self.add(self.pilha)
+        # Galeria
+        self.grade = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, margin=6, column_spacing=4,
+                                 row_spacing=4, valign=Gtk.Align.START, min_children_per_line=2, max_children_per_line=12)
+        rolagem = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        rolagem.add(self.grade)
+        self.vazia = Gtk.Label(label="Nenhuma foto ainda.\n\nAs fotos das pastas Imagens e Downloads aparecem aqui.\n"
+                               "Peça ao Lume: “baixa uma foto de avião”.", justify=Gtk.Justification.CENTER, wrap=True)
+        # Uma foto
+        ver = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.area = Gtk.DrawingArea()
+        self.area.connect("draw", self.desenhar)
+        toque = Gtk.EventBox()
+        toque.add(self.area)
+        self.arrastar = Gtk.GestureSwipe(widget=toque)
+        self.arrastar.connect("swipe", lambda _g, vx, vy: abs(vx) > max(200, abs(vy)) and self.passar(1 if vx < 0 else -1))
+        ver.pack_start(toque, True, True, 0)
+        barra = Gtk.Box(spacing=6)
+        barra.get_style_context().add_class("fundo")
+
+        def botao(icone, nome, acao):
+            b = Gtk.Button(image=Gtk.Image.new_from_icon_name(icone, Gtk.IconSize.LARGE_TOOLBAR))
+            b.get_accessible().set_name(nome)
+            b.set_size_request(64, -1)
+            b.connect("clicked", lambda _b: acao())
+            return b
+        self.volta = botao("go-previous-symbolic", "Foto anterior", lambda: self.passar(-1))
+        self.vai = botao("go-next-symbolic", "Próxima foto", lambda: self.passar(1))
+        self.nome = Gtk.Label(ellipsize=Pango.EllipsizeMode.MIDDLE)
+        barra.pack_start(botao("view-grid-symbolic", "Galeria", self.galeria), False, False, 0)
+        barra.pack_start(botao("object-rotate-right-symbolic", "Girar", self.girar), False, False, 0)
+        barra.pack_start(self.nome, True, True, 0)
+        barra.pack_start(self.volta, False, False, 0)
+        barra.pack_start(self.vai, False, False, 0)
+        ver.pack_start(barra, False, False, 0)
+        for nome, w in (("galeria", rolagem), ("vazia", self.vazia), ("foto", ver)):
+            self.pilha.add_named(w, nome)
+        self.show_all()
+
+    def galeria(self):
+        self.vez += 1  # cancela as miniaturas de uma galeria anterior
+        vez, lista = self.vez, fotos(*PASTAS)[:MAXIMO]
+        for w in self.grade.get_children():
+            w.destroy()
+        self.set_title("Fotos")
+        self.pilha.set_visible_child_name("galeria" if lista else "vazia")
+        fila = iter(lista)
+
+        def proxima():  # uma por vez, para a tela não travar
+            caminho = next(fila, None)
+            if vez != self.vez or caminho is None:
+                return False
+            try:
+                imagem = Gtk.Image.new_from_pixbuf(
+                    GdkPixbuf.Pixbuf.new_from_file_at_scale(caminho, 100, 72, True).apply_embedded_orientation())
+            except GLib.Error as e:
+                print("miniatura:", e, flush=True)
+                imagem = Gtk.Image.new_from_icon_name("image-missing-symbolic", Gtk.IconSize.DIALOG)
+            imagem.set_size_request(100, 72)
+            nome = Gtk.Label(label=os.path.splitext(os.path.basename(caminho))[0], max_width_chars=1,
+                             ellipsize=Pango.EllipsizeMode.END)
+            nome.get_style_context().add_class("pequeno")
+            caixa = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            caixa.add(imagem)
+            caixa.add(nome)
+            b = Gtk.Button()
+            b.get_style_context().add_class("miniatura")
+            b.add(caixa)
+            b.connect("clicked", lambda _b: self.abrir(lista, lista.index(caminho)))
+            self.grade.add(b)
+            b.get_parent().show_all()
+            return True
+        GLib.idle_add(proxima)
+
+    def abrir(self, lista, n):
+        self.vez += 1
+        self.lista, self.n = lista, n
+        caminho = lista[n]
+        try:
+            t = Gdk.Screen.get_default()  # basta o dobro da tela; foto de câmera inteira gastaria memória à toa
+            lado = 2 * max(t.get_width(), t.get_height())
+            _, larg, alt = GdkPixbuf.Pixbuf.get_file_info(caminho)
+            self.pix = (GdkPixbuf.Pixbuf.new_from_file_at_scale(caminho, lado, lado, True)
+                        if max(larg, alt) > lado else GdkPixbuf.Pixbuf.new_from_file(caminho)).apply_embedded_orientation()
+        except GLib.Error as e:
+            print("foto:", e, flush=True)
+            self.pix = None
+        self.nome.set_text(f"{n + 1} de {len(lista)}" if self.pix else "Não consegui abrir")
+        self.set_title(os.path.basename(caminho))
+        self.volta.set_sensitive(n > 0)
+        self.vai.set_sensitive(n < len(lista) - 1)
+        self.pilha.set_visible_child_name("foto")
+        self.area.queue_draw()
+
+    def passar(self, passo):
+        if 0 <= self.n + passo < len(self.lista):
+            self.abrir(self.lista, self.n + passo)
+
+    def girar(self):
+        if self.pix:
+            self.pix = self.pix.rotate_simple(GdkPixbuf.PixbufRotation.CLOCKWISE)
+            self.area.queue_draw()
+
+    def desenhar(self, area, cr):
+        if not self.pix:
+            return
+        a, p = area.get_allocation(), self.pix
+        escala = min(a.width / p.get_width(), a.height / p.get_height(), 2)  # figura pequena só até o dobro
+        larg, alt = max(1, round(p.get_width() * escala)), max(1, round(p.get_height() * escala))
+        Gdk.cairo_set_source_pixbuf(cr, p.scale_simple(larg, alt, GdkPixbuf.InterpType.BILINEAR),
+                                    (a.width - larg) // 2, (a.height - alt) // 2)
+        cr.paint()
+
+
+class App(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="br.raspos.Fotos", flags=Gio.ApplicationFlags.HANDLES_OPEN)
+
+    def janela(self):
+        j = self.get_active_window()
+        if not j:
+            css = Gtk.CssProvider()
+            css.load_from_data(CSS)
+            Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            j = Janela(self)
+        j.present()
+        return j
+
+    def do_activate(self):
+        self.janela().galeria()
+
+    def do_open(self, arquivos, _quantos, _dica):
+        caminho = arquivos[0].get_path()
+        if not caminho:
+            return self.do_activate()
+        lista = fotos(os.path.dirname(caminho))
+        if caminho not in lista:
+            lista = [caminho] + lista
+        self.janela().abrir(lista, lista.index(caminho))
+
+
+if __name__ == "__main__":
+    GLib.set_prgname("raspos-fotos")
+    sys.exit(App().run(sys.argv))

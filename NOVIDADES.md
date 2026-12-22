@@ -1,5 +1,11 @@
 # Novidades
 
+## 1.9.0
+- Lume baixa fotos de verdade: peça “baixa uma foto de avião” e ela aparece no chat, com os botões Abrir e Ver na pasta. “Abre a foto” também funciona.
+- Lume também baixa arquivos por um endereço (“baixe https://…”) e avisa quando um comando ou download não deu certo, em vez de dizer que deu.
+- Fotos: novo app com galeria das pastas Imagens e Downloads, foto inteira na tela, setas, deslizar e girar.
+- Arquivos: a pasta inicial agora tem Documentos, Downloads, Imagens, Músicas e Vídeos, e um atalho Armazenamento para o SSD.
+
 ## 1.8.2
 - Teclado na tela: voltaram a funcionar as teclas que não são letras nem números, como ? . , ' ; @ ! : e os símbolos ¿ ¡ € § e os emojis.
 - Acentos: segure uma letra para escolher á, ã, â, é, ç e outros.
