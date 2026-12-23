@@ -279,7 +279,7 @@ class Guarda:
             self.soltar()  # nunca deixar um app pausado para trás
 
 
-APELIDOS = {"chromium": "a Internet", "raspos-email": "o Email", "raspos-fotos": "o Fotos", "raspos-arquivos": "o Arquivos",
+APELIDOS = {"chromium": "a Internet", "raspos-email": "o Email", "raspos-fotos": "o Fotos", "raspos-quadro": "o Quadro", "raspos-arquivos": "o Arquivos",
             "lxterminal": "o Terminal", "mousepad": "o Texto", "galculator": "a Calculadora", "lxtask": "as Tarefas"}
 
 

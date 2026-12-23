@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Quadro
+Exec=raspos-quadro
+Icon=image-x-generic
+NoDisplay=true

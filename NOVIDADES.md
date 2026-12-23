@@ -1,5 +1,11 @@
 # Novidades
 
+## 1.15.0
+- Quadro: novo app que passa as suas fotos em tela cheia, com transição suave, zoom lento ou deslizar, e a hora e a temperatura no canto.
+- Quadro: começa sozinho depois de 5 minutos sem uso, tempo que você escolhe nos ajustes. Não começa durante um vídeo nem com um pedido do Lume na tela. À noite, a tela fica escura.
+- Quadro: as fotos vêm do celular pelo Wi-Fi, das pastas do aparelho, de um pendrive ou do SSD. Fica uma cópia reduzida em Imagens/Quadro, e as originais não mudam.
+- Quadro: Google Fotos. Você escolhe as fotos no celular por um QR code, e o Pi baixa as escolhidas. A primeira vez pede uma autorização gratuita do Google.
+
 ## 1.14.0
 - Lume: a conversa se comporta como os outros apps. Outro app abre por cima dela, e ela aparece em Apps abertos. Um toque no rostinho traz a conversa de volta.
 - Lume: a resposta que chega enquanto você usa outro app aparece num balão. Só um pedido de confirmação abre a conversa sozinho.

@@ -1,0 +1,903 @@
+#!/usr/bin/python3
+"""Quadro do raspOS: apresentação de fotos em tela cheia, que começa sozinha quando ninguém usa o aparelho.
+
+Uso: raspos-quadro [--comecar]. A interface chama com --comecar depois do tempo sem uso; as fotos ficam em ~/Imagens/Quadro.
+"""
+import math
+import os
+import random
+import subprocess
+import sys
+import threading
+import time
+
+import cairo
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("PangoCairo", "1.0")
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, PangoCairo  # noqa: E402
+
+sys.path.insert(0, "/usr/local/lib/raspos")
+import quadro  # noqa: E402
+
+SSD = "/mnt/armazenamento"
+TEMPO = "/var/lib/raspos/tempo-previsao.json"
+LEVA = 24        # miniaturas por vez na galeria
+DURACAO = {"suave": 1.4, "zoom": 1.4, "deslizar": 0.8}
+AMPLIA = 0.08    # quanto o zoom lento aproxima
+CSS = b"""
+* { -gtk-icon-style: symbolic; }
+window { background: #14181c; color: #edeff1; }
+window.apresentacao { background: #000000; }
+button { border: none; box-shadow: none; background: #35414a; color: #edeff1; border-radius: 10px; min-height: 38px; padding: 0 10px; }
+button:active { background: #4a5661; }
+button:disabled { color: #6b7780; background: #222a30; }
+.principal { background: #2f6fce; } .principal:active { background: #2559a8; }
+.perigo { background: #b83a3a; }
+.linha { background: #222a30; border-radius: 10px; padding: 6px 10px; min-height: 38px; }
+.miniatura { background: #222a30; padding: 3px; }
+.marcada { background: #2f6fce; }
+.titulo { font-size: 16px; font-weight: bold; }
+.fraco { color: #a9b4bc; } .aviso { color: #ffcf70; }
+.claro { background: #ffffff; border-radius: 8px; }
+.sobre { background: rgba(12,15,17,.82); min-width: 48px; min-height: 44px; padding: 0; }
+progressbar trough, progressbar progress { min-height: 12px; border-radius: 6px; }
+progressbar trough { background: #222a30; border: none; } progressbar progress { background: #2f6fce; border: none; }
+"""
+
+
+def com_classe(w, *classes):
+    for c in classes:
+        w.get_style_context().add_class(c)
+    return w
+
+
+def botao(texto, acao, *classes, icone=None):
+    b = com_classe(Gtk.Button(), *classes)
+    if icone:
+        b.add(Gtk.Image.new_from_icon_name(icone, Gtk.IconSize.LARGE_TOOLBAR))
+        b.get_accessible().set_name(texto)
+    else:
+        b.set_label(texto)
+    b.connect("clicked", lambda _b: acao())
+    return b
+
+
+def rotulo(texto, *classes, xalign=0):
+    return com_classe(Gtk.Label(label=texto, xalign=xalign, wrap=True), *classes)
+
+
+def coluna(*itens, espaco=6):
+    c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=espaco)
+    for i in itens:
+        c.pack_start(i, False, False, 0)
+    return c
+
+
+def em_segundo_plano(funcao, depois):
+    """Roda funcao() em outra thread; depois(resultado, erro) roda na interface."""
+    def rodar():
+        try:
+            r, erro = funcao(), None
+        except quadro.Erro as e:
+            r, erro = None, e
+        except Exception as e:  # noqa: BLE001
+            print("quadro:", repr(e), flush=True)
+            r, erro = None, quadro.Erro("algo deu errado")
+        GLib.idle_add(lambda: (depois(r, erro), False)[1])
+    threading.Thread(target=rodar, daemon=True).start()
+
+
+def fotos_n(n):
+    return "1 foto" if n == 1 else f"{n} fotos"
+
+
+# ---------- Apresentação ----------
+def compor(caminho, larg, alt):
+    """Foto pronta para a tela. Se cortar demais (foto em pé), aparece inteira sobre o próprio fundo desfocado."""
+    p = quadro.carregar(caminho, 2 * max(larg, alt), 2 * max(larg, alt))
+    if p.get_has_alpha():
+        p = p.composite_color_simple(p.get_width(), p.get_height(), GdkPixbuf.InterpType.NEAREST, 255, 8, 0, 0)
+    l, a = p.get_width(), p.get_height()
+    cobre, cabe = max(larg / l, alt / a), min(larg / l, alt / a)
+    fim = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, larg, alt)
+    fim.fill(0x000000ff)
+
+    def por(imagem, escala, forca=255):
+        w, h = min(larg, max(1, round(imagem.get_width() * escala))), min(alt, max(1, round(imagem.get_height() * escala)))
+        x, y = (larg - w) // 2, (alt - h) // 2
+        imagem.composite(fim, x, y, w, h, (larg - imagem.get_width() * escala) / 2, (alt - imagem.get_height() * escala) / 2,
+                         escala, escala, GdkPixbuf.InterpType.BILINEAR, forca)
+    if larg * alt / (l * a * cobre * cobre) >= 0.75:
+        por(p, cobre)
+    else:
+        mini = p.scale_simple(max(2, round(l * cobre / 20)), max(2, round(a * cobre / 20)), GdkPixbuf.InterpType.BILINEAR)
+        por(mini, max(larg / mini.get_width(), alt / mini.get_height()), 110)
+        por(p, cabe)
+    return fim
+
+
+class Apresentacao(Gtk.Window):
+    def __init__(self, sozinha=False, primeira=None):
+        super().__init__(title="Quadro")
+        com_classe(self, "apresentacao")
+        self.sozinha, self.primeira = sozinha, primeira
+        self.toque = -1e9 if sozinha else time.monotonic()  # aberta à mão à noite, mostra as fotos por um tempo
+        self.a = quadro.ajustes()
+        self.lista, self.n = [], 0
+        self.atual = self.proxima = None  # (superfície, sentido do zoom)
+        self.preparada = None  # (posição, superfície) da próxima foto
+        self.vez = self.relogio = self.quadros = self.some = 0
+        self.desde = self.troca = 0.0
+        self.modo, self.lado, self.falhas = "suave", 1, 0
+        self.pausada = self.escura = self.esperando = self.carregando = False
+        self.area = Gtk.DrawingArea()
+        self.area.connect("draw", self.desenhar)
+        toque = Gtk.EventBox()
+        toque.add(self.area)
+        self.gesto = Gtk.GestureSwipe(widget=toque)
+        self.gesto.connect("swipe", self.deslizou)
+        toque.connect("button-press-event", lambda _w, e: setattr(self, "ponto", (e.x, e.y)) or False)
+        toque.connect("button-release-event", self.tocou)
+        self.ponto = (0, 0)
+        self.botoes = Gtk.Box(spacing=8, halign=Gtk.Align.END, valign=Gtk.Align.START, margin=10, no_show_all=True)
+        self.pausa = Gtk.Image.new_from_icon_name("media-playback-pause-symbolic", Gtk.IconSize.LARGE_TOOLBAR)
+        parar = com_classe(Gtk.Button(image=self.pausa), "sobre")
+        parar.get_accessible().set_name("Pausar ou continuar")
+        parar.connect("clicked", lambda _b: self.pausar())
+        for b in (botao("Foto anterior", lambda: self.passar(-1), "sobre", icone="go-previous-symbolic"), parar,
+                  botao("Próxima foto", lambda: self.passar(1), "sobre", icone="go-next-symbolic"),
+                  botao("Fechar o quadro", self.destroy, "sobre", icone="window-close-symbolic")):
+            b.show_all()
+            self.botoes.add(b)
+        camadas = Gtk.Overlay()
+        camadas.add(toque)
+        camadas.add_overlay(self.botoes)
+        self.add(camadas)
+        self.connect("key-press-event", self.tecla)
+        self.connect("notify::is-active", lambda *_a: self.ritmo())
+        self.minuto = GLib.timeout_add_seconds(5, self.olhar)
+        self.hora_vista = ""
+        self.connect("destroy", self.saiu)
+        self.fullscreen()
+        self.show_all()
+        self.olhar()
+        self.embaralhar()
+        self.carregar_proxima(0)
+
+    def saiu(self, _w):
+        self.vez += 1
+        for r in ("relogio", "quadros", "some", "minuto"):
+            if getattr(self, r):
+                GLib.source_remove(getattr(self, r))
+                setattr(self, r, 0)
+
+    def embaralhar(self):
+        """Nova rodada: todas as fotos passam uma vez, sem repetir a última logo em seguida."""
+        ultima = self.lista[-1] if self.lista else None
+        self.lista = quadro.fotos()
+        random.shuffle(self.lista)
+        if self.primeira in self.lista:
+            self.lista.remove(self.primeira)
+            self.lista.insert(0, self.primeira)
+            self.primeira = None
+        elif len(self.lista) > 1 and self.lista[0] == ultima:
+            self.lista.append(self.lista.pop(0))
+
+    # Carga
+    def carregar_proxima(self, n):
+        """Prepara a foto n em segundo plano. Fora da lista: começa outra rodada."""
+        if n >= len(self.lista):
+            self.embaralhar()
+            n = 0
+        if not self.lista:
+            return self.destroy()
+        n = max(n, 0)
+        self.vez += 1
+        vez, caminho = self.vez, self.lista[n]
+        self.preparada, self.carregando = None, True
+        t = Gdk.Screen.get_default()
+        larg, alt = t.get_width(), t.get_height()
+
+        def chegou(p, erro):
+            if vez != self.vez:
+                return
+            self.carregando = False
+            if erro:
+                self.falhas += 1
+                self.lista.pop(n)
+                if self.falhas > 20 or not self.lista:
+                    print("quadro: nenhuma foto abre", flush=True)
+                    return self.destroy()
+                return self.carregar_proxima(n)
+            self.falhas = 0
+            self.preparada = (n, Gdk.cairo_surface_create_from_pixbuf(p, 1, self.get_window()))
+            if self.atual is None or self.esperando:
+                self.trocar()
+        em_segundo_plano(lambda: compor(caminho, larg, alt), chegou)
+
+    # Ritmo
+    def ritmo(self):
+        """Liga ou desliga os relógios conforme o estado: escondida, pausada ou escura não gasta processador."""
+        viva = self.is_active() and not self.escura
+        if self.relogio:
+            GLib.source_remove(self.relogio)
+            self.relogio = 0
+        if viva and not self.pausada and self.atual and not self.proxima:
+            self.relogio = GLib.timeout_add_seconds(self.a["segundos"], lambda: (setattr(self, "relogio", 0), self.trocar())[1])
+        anima = viva and (self.proxima or (self.modo == "zoom" and not self.pausada and self.atual))
+        if anima and not self.quadros:
+            self.quadros = GLib.timeout_add(33, self.animar)
+        elif not anima and self.quadros:
+            GLib.source_remove(self.quadros)
+            self.quadros = 0
+
+    def trocar(self):
+        if not self.preparada:
+            self.esperando = True  # troca assim que a foto chegar
+            if not self.carregando:
+                self.carregar_proxima(self.n + 1)
+            return False
+        self.esperando = False
+        self.n, s = self.preparada
+        self.preparada = None
+        modo = self.a["transicao"]
+        if self.proxima:
+            self.firmar()
+        if self.atual is None:
+            self.atual, self.desde = s, time.monotonic()
+            self.modo = random.choice(tuple(DURACAO)) if modo == "variar" else modo
+            self.area.queue_draw()
+            self.carregar_proxima(self.n + 1)
+        else:
+            self.proxima, self.troca = s, time.monotonic()
+            self.entrada = random.choice(tuple(DURACAO)) if modo == "variar" else modo
+        self.ritmo()
+        return False
+
+    def firmar(self):
+        """Fim da transição: a foto nova passa a ser a atual."""
+        self.atual, self.proxima = self.proxima, None
+        self.desde, self.modo = self.troca, self.entrada
+
+    def animar(self):
+        if self.proxima and time.monotonic() - self.troca >= DURACAO[self.entrada]:
+            self.firmar()
+            self.quadros = 0
+            self.lado = 1
+            self.carregar_proxima(self.n + 1)
+            self.area.queue_draw()
+            self.ritmo()
+            return False
+        self.area.queue_draw()
+        return True
+
+    def olhar(self):
+        """A cada 5 s: a hora no canto e a tela escura à noite."""
+        self.a = quadro.ajustes()
+        parada = time.monotonic() - self.toque > 60 * max(1, self.a["minutos"])
+        escura = quadro.de_noite(self.a, time.localtime().tm_hour) and parada
+        texto = self.canto()
+        if escura != self.escura or texto != self.hora_vista:
+            self.escura, self.hora_vista = escura, texto
+            self.ritmo()
+            self.area.queue_draw()
+        return True
+
+    def canto(self):
+        if not self.a["hora"]:
+            return ""
+        d = quadro.ler_json(TEMPO) or {}
+        try:
+            grau = f"  {round(d['current']['temperature_2m'])}°" if time.time() - d["quando"] < 3 * 3600 else ""
+        except (KeyError, TypeError, ValueError):
+            grau = ""
+        return time.strftime("%H:%M") + grau
+
+    # Toques
+    def tocou(self, _w, e):
+        if math.hypot(e.x - self.ponto[0], e.y - self.ponto[1]) > 24:
+            return False  # foi um arrasto
+        if self.escura:
+            self.destroy()  # à noite, o toque devolve o sistema
+            return True
+        self.mostrar_botoes(not self.botoes.get_visible())
+        return True
+
+    def mostrar_botoes(self, sim=True):
+        self.toque = time.monotonic()
+        if self.some:
+            GLib.source_remove(self.some)
+            self.some = 0
+        self.botoes.set_visible(sim)
+        if sim:
+            def sumir():
+                self.some = 0
+                self.botoes.hide()
+                return False
+            self.some = GLib.timeout_add_seconds(5, sumir)
+
+    def deslizou(self, _g, vx, vy):
+        if abs(vx) > max(200, abs(vy)) and not self.escura:
+            self.toque = time.monotonic()
+            self.passar(1 if vx < 0 else -1, botoes=False)
+
+    def passar(self, passo, botoes=True):
+        if botoes:
+            self.mostrar_botoes()
+        if self.proxima:
+            self.firmar()
+        self.lado = passo
+        if passo > 0 and self.preparada:
+            return self.trocar()
+        self.esperando = True
+        if passo < 0 or not self.carregando:
+            self.carregar_proxima(self.n + passo if self.n + passo >= 0 else len(self.lista) - 1)
+        return None
+
+    def pausar(self):
+        self.pausada = not self.pausada
+        self.pausa.set_from_icon_name(f"media-playback-{'start' if self.pausada else 'pause'}-symbolic", Gtk.IconSize.LARGE_TOOLBAR)
+        self.mostrar_botoes()
+        self.ritmo()
+
+    def tecla(self, _w, e):
+        nome = Gdk.keyval_name(e.keyval)
+        if nome == "Escape":
+            self.destroy()
+        elif nome == "space":
+            self.pausar()
+        elif nome in ("Left", "Right"):
+            self.passar(1 if nome == "Right" else -1)
+        else:
+            return False
+        return True
+
+    # Desenho
+    def foto(self, cr, s, x=0, forca=1.0, zoom=1.0):
+        cr.save()
+        if zoom != 1:
+            l, a = self.area.get_allocated_width(), self.area.get_allocated_height()
+            cr.translate(l / 2, a / 2)
+            cr.scale(zoom, zoom)
+            cr.translate(-l / 2, -a / 2)
+        cr.set_source_surface(s, x, 0)
+        if zoom != 1:
+            cr.get_source().set_filter(cairo.FILTER_BILINEAR)
+        cr.paint_with_alpha(forca) if forca < 1 else cr.paint()
+        cr.restore()
+
+    def zoom(self, modo, desde):
+        if modo != "zoom":
+            return 1.0
+        return 1 + AMPLIA * min(1, (time.monotonic() - desde) / (self.a["segundos"] + DURACAO["zoom"]))
+
+    def desenhar(self, area, cr):
+        cr.set_source_rgb(0, 0, 0)
+        cr.paint()
+        if self.escura or not self.atual:
+            return
+        larg = area.get_allocated_width()
+        if not self.proxima:
+            self.foto(cr, self.atual, zoom=self.zoom(self.modo, self.desde))
+        else:
+            p = min(1, (time.monotonic() - self.troca) / DURACAO[self.entrada])
+            p = p * p * (3 - 2 * p)  # começa e termina devagar
+            if self.entrada == "deslizar":
+                x = round(larg * p) * self.lado  # ponto inteiro: meio ponto obrigaria a recalcular a foto toda
+                self.foto(cr, self.atual, -x)
+                self.foto(cr, self.proxima, larg * self.lado - x)
+            else:
+                self.foto(cr, self.atual, zoom=self.zoom(self.modo, self.desde))
+                self.foto(cr, self.proxima, forca=p, zoom=self.zoom(self.entrada, self.troca))
+        if self.hora_vista:
+            t = area.create_pango_layout(self.hora_vista)
+            t.set_font_description(Pango.FontDescription("Cantarell Bold 20"))
+            l, a = t.get_pixel_size()
+            y = area.get_allocated_height() - a - 22
+            cr.set_source_rgba(0.05, 0.06, 0.07, 0.62)
+            for cx, cy, de in ((l + 22, y + 10, -90), (l + 22, y + a + 2, 0), (22, y + a + 2, 90), (22, y + 10, 180)):
+                cr.arc(cx, cy, 10, math.radians(de), math.radians(de + 90))
+            cr.close_path()
+            cr.fill()
+            cr.set_source_rgb(1, 1, 1)
+            cr.move_to(22, y + 6)
+            PangoCairo.show_layout(cr, t)
+
+
+# ---------- Galeria ----------
+class Grade(Gtk.ScrolledWindow):
+    """Miniaturas em levas: a próxima só carrega quando a pessoa chega perto do fim."""
+
+    def __init__(self, lista, tocar):
+        super().__init__(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self.lista, self.tocar, self.feitas, self.viva = lista, tocar, 0, True
+        self.caixa = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, column_spacing=4, row_spacing=4,
+                                 valign=Gtk.Align.START, min_children_per_line=2, max_children_per_line=12)
+        self.add(self.caixa)
+        self.connect("destroy", lambda _w: setattr(self, "viva", False))
+        r = self.get_vadjustment()
+        r.connect("value-changed", lambda _r: self.viva and r.get_value() + 2 * r.get_page_size() > r.get_upper() and self.mais())
+        self.carregando = False
+        self.mais()
+
+    def mais(self):
+        leva = self.lista[self.feitas:self.feitas + LEVA]
+        if self.carregando or not leva:
+            return
+        self.feitas += len(leva)
+        self.carregando = True
+        imagens = []
+        for c in leva:
+            b = com_classe(Gtk.Button(), "miniatura")
+            i = Gtk.Image()
+            i.set_size_request(100, 72)
+            b.add(i)
+            b.get_accessible().set_name(os.path.basename(c))
+            b.connect("clicked", lambda b, c=c: self.tocar(c, b))
+            self.caixa.add(b)
+            imagens.append((c, i))
+        self.caixa.show_all()
+
+        def pintar(i, p):
+            if self.viva:
+                i.set_from_pixbuf(p) if p else i.set_from_icon_name("image-missing-symbolic", Gtk.IconSize.DIALOG)
+            return False
+
+        def ler():
+            for c, i in imagens:
+                if not self.viva:
+                    return
+                try:
+                    p = quadro.carregar(c, 100, 72)
+                except (GLib.Error, quadro.Erro, OSError):
+                    p = None
+                GLib.idle_add(pintar, i, p)
+        em_segundo_plano(ler, lambda _r, _e: setattr(self, "carregando", False))
+
+
+class Janela(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="Quadro")
+        self.app = app
+        self.set_default_size(480, 282)
+        self.vez, self.ao_sair, self.ocupada = 0, None, False
+        self.connect("destroy", lambda _w: self.deixar())
+        self.inicio()
+        self.show_all()
+
+    def deixar(self):
+        """Encerra o que a página atual mantinha aberto (servidor, sessão, cópia)."""
+        self.vez += 1
+        self.ocupada = False
+        sair, self.ao_sair = self.ao_sair, None
+        if sair:
+            sair()
+
+    def pagina(self, titulo, conteudo, voltar=None, ao_sair=None, ocupada=False):
+        """Troca a página inteira. Devolve o número dela, para respostas atrasadas não mexerem em outra."""
+        self.deixar()
+        self.ao_sair, self.ocupada = ao_sair, ocupada
+        if self.get_child():
+            self.get_child().destroy()
+        tudo = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=6)
+        if titulo:
+            topo = Gtk.Box(spacing=8)
+            topo.pack_start(botao("Voltar", voltar or self.inicio, icone="go-previous-symbolic"), False, False, 0)
+            topo.pack_start(com_classe(Gtk.Label(label=titulo, xalign=0, ellipsize=Pango.EllipsizeMode.END), "titulo"), True, True, 0)
+            tudo.pack_start(topo, False, False, 0)
+        tudo.pack_start(conteudo, True, True, 0)
+        self.add(tudo)
+        tudo.show_all()
+        return self.vez
+
+    @staticmethod
+    def rolavel(w):
+        r = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        r.add(w)
+        return r
+
+    def linha(self, icone, nome, detalhe, acao):
+        b = com_classe(Gtk.Button(), "linha")
+        c = Gtk.Box(spacing=10)
+        c.pack_start(Gtk.Image.new_from_icon_name(icone, Gtk.IconSize.LARGE_TOOLBAR), False, False, 0)
+        t = coluna(Gtk.Label(label=nome, xalign=0, ellipsize=Pango.EllipsizeMode.END), espaco=0)
+        if detalhe:
+            t.pack_start(com_classe(Gtk.Label(label=detalhe, xalign=0, ellipsize=Pango.EllipsizeMode.END), "fraco"), False, False, 0)
+        t.set_valign(Gtk.Align.CENTER)
+        c.pack_start(t, True, True, 0)
+        c.pack_start(Gtk.Image.new_from_icon_name("go-next-symbolic", Gtk.IconSize.MENU), False, False, 0)
+        b.add(c)
+        b.connect("clicked", lambda _b: acao())
+        return b
+
+    # Início
+    def inicio(self):
+        lista = quadro.fotos()
+        topo = Gtk.Box(spacing=6, homogeneous=True)
+        comecar = botao("Começar", self.app.comecar, "principal")
+        comecar.set_sensitive(bool(lista))
+        for b in (comecar, botao("Adicionar", self.adicionar), botao("Ajustes", self.ajustes)):
+            topo.pack_start(b, True, True, 0)
+        c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        c.pack_start(topo, False, False, 0)
+        if lista:
+            m = quadro.ajustes()["minutos"]
+            c.pack_start(rotulo(f"{fotos_n(len(lista))} no quadro · " + (f"começa após {m} min sem uso" if m else "só começa pelo botão"),
+                                "fraco"), False, False, 0)
+            c.pack_start(Grade(lista, lambda f, _b: self.uma(f)), True, True, 0)
+        else:
+            c.pack_start(rotulo("Nenhuma foto no quadro ainda.\n\nToque em Adicionar para trazer fotos do Google Fotos, do celular "
+                                "ou deste aparelho.", "fraco", xalign=0.5), True, True, 0)
+        self.pagina(None, c)
+
+    def uma(self, caminho):
+        c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        try:
+            imagem = Gtk.Image.new_from_pixbuf(quadro.carregar(caminho, 440, 160))
+        except (GLib.Error, quadro.Erro, OSError):
+            imagem = Gtk.Image.new_from_icon_name("image-missing-symbolic", Gtk.IconSize.DIALOG)
+        c.pack_start(imagem, True, True, 0)
+        b = Gtk.Box(spacing=6, homogeneous=True)
+
+        def retirar():
+            try:
+                os.unlink(caminho)
+            except OSError as e:
+                print("quadro:", e, flush=True)
+            self.inicio()
+
+        def perguntar():
+            for w in b.get_children():
+                w.destroy()
+            b.pack_start(botao("Cancelar", lambda: self.uma(caminho)), True, True, 0)
+            b.pack_start(botao("Retirar do quadro", retirar, "perigo"), True, True, 0)
+            b.show_all()
+        b.pack_start(botao("Começar por esta", lambda: self.app.comecar(primeira=caminho), "principal"), True, True, 0)
+        b.pack_start(botao("Retirar", perguntar), True, True, 0)
+        c.pack_start(b, False, False, 0)
+        self.pagina("Foto", c)
+
+    # Adicionar
+    def adicionar(self):
+        self.pagina("Adicionar fotos", self.rolavel(coluna(
+            self.linha("raspos-quadro-symbolic", "Google Fotos", "Escolha pelo celular", self.google),
+            self.linha("phone-symbolic", "Enviar do celular", "Pelo Wi-Fi, sem conta", self.celular),
+            self.linha("folder-symbolic", "Deste aparelho", "Imagens, pendrive ou SSD", self.locais))))
+
+    def qr(self, url, *textos):
+        """QR code à esquerda e instruções à direita."""
+        linha = Gtk.Box(spacing=12)
+        try:
+            png = subprocess.run(["qrencode", "-t", "PNG", "-s", "4", "-m", "3", "-o", "-", url], capture_output=True, check=True, timeout=10).stdout
+            l = GdkPixbuf.PixbufLoader()
+            l.write(png)
+            l.close()
+            img = Gtk.Image.new_from_pixbuf(l.get_pixbuf())
+            img.set_valign(Gtk.Align.CENTER)
+            img.get_accessible().set_name("Código QR")
+            linha.pack_start(img, False, False, 0)
+        except (OSError, subprocess.SubprocessError, GLib.Error) as e:
+            print("qr:", type(e).__name__, flush=True)
+        lado = coluna(*textos)
+        lado.set_valign(Gtk.Align.CENTER)
+        linha.pack_start(lado, True, True, 0)
+        return linha
+
+    def problema(self, titulo, erro, de_novo, voltar=None):
+        texto = str(erro)
+        self.pagina(titulo, coluna(rotulo(texto[:1].upper() + texto[1:] + ".", "aviso"), botao("Tentar de novo", de_novo, "principal")),
+                    voltar or self.adicionar)
+
+    def celular(self):
+        novas = [0]
+        estado = rotulo("Esperando as fotos…", "fraco")
+
+        def receber(arquivo):
+            r = {"nova": quadro.adicionar(arquivo)}
+            if r["nova"]:
+                novas[0] += 1
+                GLib.idle_add(lambda: vez == self.vez and estado.set_text(
+                    fotos_n(novas[0]) + (" recebida." if novas[0] == 1 else " recebidas.")) and False)
+            return r
+        try:
+            s = quadro.Celular(quadro.PAGINA_FOTOS, receber, quadro.ENVIO)
+        except (quadro.Erro, OSError) as e:
+            return self.problema("Enviar do celular", e if isinstance(e, quadro.Erro) else "não consegui abrir o envio", self.celular)
+        vez = self.pagina("Enviar do celular", self.qr(
+            s.url, rotulo("Aponte a câmera do celular, no mesmo Wi-Fi, e escolha as fotos."), estado,
+            rotulo("Deixe esta tela aberta até terminar.", "fraco"), botao("Pronto", self.inicio, "principal")),
+            self.adicionar, s.fechar, ocupada=True)
+        return None
+
+    def locais(self):
+        monitor = Gio.VolumeMonitor.get()
+        c = coluna(self.linha("folder-symbolic", "Imagens", None, lambda: self.pasta(f"{quadro.CASA}/Imagens")),
+                   self.linha("folder-symbolic", "Downloads", None, lambda: self.pasta(f"{quadro.CASA}/Downloads")))
+        if os.path.ismount(SSD):
+            c.add(self.linha("drive-harddisk-symbolic", "Armazenamento", None, lambda: self.pasta(SSD)))
+
+        def montar(v):
+            m = v.get_mount()
+            if m:
+                return self.pasta(m.get_root().get_path())
+            vez = self.vez
+
+            def montou(_v, r):
+                try:
+                    v.mount_finish(r)
+                    raiz = v.get_mount().get_root().get_path()
+                except (GLib.Error, AttributeError) as e:
+                    print("quadro:", e, flush=True)
+                    return vez == self.vez and self.problema("Deste aparelho", "não consegui abrir o " + v.get_name(), self.locais)
+                return vez == self.vez and self.pasta(raiz)
+            return v.mount(Gio.MountMountFlags.NONE, None, None, montou)
+        for v in monitor.get_volumes():
+            raiz = v.get_mount() and v.get_mount().get_root().get_path()
+            if raiz != SSD:
+                c.add(self.linha("media-removable-symbolic", v.get_name(), None, lambda v=v: montar(v)))
+        self.pagina("Deste aparelho", self.rolavel(c), self.adicionar)
+
+    def pasta(self, caminho, base=None):
+        base = base or caminho
+        subir = self.locais if caminho == base else lambda: self.pasta(os.path.dirname(caminho), base)
+        try:
+            itens = sorted((e for e in os.scandir(caminho) if not e.name.startswith(".")), key=lambda e: e.name.lower())
+            pastas = [e for e in itens if e.is_dir() and e.path != quadro.FOTOS]
+            lista = [e.path for e in itens if e.name.lower().endswith(quadro.TIPOS) and e.is_file()]
+        except OSError as e:
+            print("quadro:", e, flush=True)
+            return self.problema("Deste aparelho", "não consegui abrir a pasta", self.locais, subir)
+        marcadas = set()
+        c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        if pastas:
+            p = coluna(*[self.linha("folder-symbolic", e.name, None, lambda e=e: self.pasta(e.path, base)) for e in pastas[:200]])
+            if lista:
+                r = self.rolavel(p)
+                r.set_size_request(-1, 50)
+                c.pack_start(r, False, False, 0)
+            else:
+                c.pack_start(self.rolavel(p), True, True, 0)
+        if lista:
+            por = botao("Adicionar", lambda: self.copiar([f for f in lista if f in marcadas], subir), "principal")
+
+            def contar():
+                por.set_label(f"Adicionar {len(marcadas)}" if marcadas else "Adicionar")
+                por.set_sensitive(bool(marcadas))
+
+            def marcar(f, b):
+                marcadas.symmetric_difference_update({f})
+                (b.get_style_context().add_class if f in marcadas else b.get_style_context().remove_class)("marcada")
+                contar()
+
+            def todas():
+                marcar_todas = len(marcadas) < len(lista)
+                marcadas.clear()
+                if marcar_todas:
+                    marcadas.update(lista)
+                for n, filho in enumerate(grade.caixa.get_children()):
+                    x = filho.get_child().get_style_context()
+                    (x.add_class if lista[n] in marcadas else x.remove_class)("marcada")
+                contar()
+            b = Gtk.Box(spacing=6, homogeneous=True)
+            b.pack_start(botao(f"Todas ({len(lista)})", todas), True, True, 0)
+            b.pack_start(por, True, True, 0)
+            contar()
+            c.pack_start(b, False, False, 0)
+            grade = Grade(lista, marcar)
+            grade.caixa.connect("add", lambda _g, f: marcadas and lista[f.get_index()] in marcadas and com_classe(f.get_child(), "marcada"))
+            c.pack_start(grade, True, True, 0)
+        elif not pastas:
+            c.pack_start(rotulo("Nenhuma foto nesta pasta.", "fraco"), False, False, 0)
+        return self.pagina(os.path.basename(caminho) or caminho, c, subir)
+
+    def andamento(self, titulo, fechar):
+        """Página com barra de progresso. Devolve (número da página, avisar(n, total))."""
+        barra, texto = Gtk.ProgressBar(), rotulo("Começando…")
+        vez = self.pagina(titulo, coluna(texto, barra, rotulo("As que já entraram ficam no quadro se você parar.", "fraco"),
+                                         botao("Parar", self.inicio), espaco=10), self.inicio, fechar, ocupada=True)
+
+        def mostrar(n, total):
+            if vez == self.vez:
+                texto.set_text(f"Foto {n + 1} de {total}")
+                barra.set_fraction(n / total)
+            return False
+        return vez, lambda n, total: GLib.idle_add(mostrar, n, total)
+
+    def copiar(self, lista, voltar):
+        parar = threading.Event()
+        vez, avisar = self.andamento("Adicionando", parar.set)
+
+        def rodar():
+            r = {"novas": 0, "repetidas": 0, "videos": 0, "falhas": 0}
+            for n, f in enumerate(lista):
+                if parar.is_set():
+                    break
+                avisar(n, len(lista))
+                try:
+                    r["novas" if quadro.adicionar(f) else "repetidas"] += 1
+                except quadro.Erro as e:
+                    if "espaço" in str(e):
+                        raise
+                    r["falhas"] += 1
+                except OSError as e:
+                    print("quadro:", e, flush=True)
+                    r["falhas"] += 1
+            return r
+        em_segundo_plano(rodar, lambda r, e: vez == self.vez and (self.problema("Adicionar fotos", e, self.locais, voltar) if e else self.resultado(r)))
+
+    def resultado(self, r):
+        frases = [fotos_n(r["novas"]) + (" adicionada." if r["novas"] == 1 else " adicionadas.")]
+        if r["repetidas"]:
+            frases.append(f"{fotos_n(r['repetidas'])} já no quadro.")
+        if r["videos"]:
+            frases.append(f"Vídeos não entram no quadro ({r['videos']}).")
+        if r["falhas"]:
+            frases.append(f"{fotos_n(r['falhas'])} com problema, fora do quadro.")
+        b = Gtk.Box(spacing=6, homogeneous=True)
+        comecar = botao("Começar", self.app.comecar, "principal")
+        comecar.set_sensitive(bool(quadro.fotos()))
+        b.pack_start(comecar, True, True, 0)
+        b.pack_start(botao("Ver o quadro", self.inicio), True, True, 0)
+        self.pagina("Pronto", coluna(rotulo("\n".join(frases)), b, espaco=12))
+
+    # Google Fotos
+    def google(self):
+        g = quadro.google()
+        if not g.get("client_id"):
+            return self.google_autorizar()
+        if not g.get("refresh_token"):
+            return self.google_entrar()
+        vez = self.pagina("Google Fotos", rotulo("Falando com o Google…", "fraco"), self.adicionar)
+
+        def abriu(e, erro):
+            if vez != self.vez:
+                if e:
+                    e.fechar()
+            elif isinstance(erro, quadro.Vencido):
+                self.google_entrar("O acesso venceu. Entre de novo para escolher mais fotos.")
+            elif erro:
+                self.problema("Google Fotos", erro, self.google)
+            else:
+                self.google_escolher(e)
+        em_segundo_plano(quadro.Escolha, abriu)
+        return None
+
+    def google_autorizar(self):
+        def receber(arquivo):
+            r = quadro.guardar_cliente(arquivo)
+            GLib.idle_add(lambda: vez == self.vez and self.google_entrar() and False)
+            return r
+        try:
+            s = quadro.Celular(quadro.PAGINA_GOOGLE, receber, 1 << 16)
+        except (quadro.Erro, OSError) as e:
+            return self.problema("Google Fotos", e if isinstance(e, quadro.Erro) else "não consegui abrir a página", self.google)
+        endereco = rotulo(s.url.removeprefix("http://"))
+        endereco.set_line_wrap_mode(Pango.WrapMode.CHAR)
+        vez = self.pagina("Google Fotos: primeira vez", self.rolavel(self.qr(
+            s.url, rotulo("Abra no celular ou no computador, no mesmo Wi-Fi, e siga os passos."), endereco,
+            rotulo("É feito uma vez só.", "fraco"))), self.adicionar, s.fechar, ocupada=True)
+        return None
+
+    def google_entrar(self, aviso=None):
+        self.pagina("Google Fotos", self.rolavel(coluna(
+            rotulo(aviso or "Falta entrar na sua conta. O navegador abre a página do Google; o Quadro não vê a sua senha.", *(["aviso"] if aviso else [])),
+            botao("Entrar na conta do Google", self.google_navegador, "principal"),
+            botao("Trocar a autorização", lambda: (quadro.esquecer(tudo=True), self.google())), espaco=10)), self.adicionar)
+
+    def google_navegador(self):
+        def pronto(erro):
+            def voltar():
+                if vez == self.vez:
+                    self.problema("Google Fotos", erro, self.google_navegador) if erro else self.google()
+                    self.present()
+                return False
+            GLib.timeout_add(1500, voltar)  # dá tempo de ler a página de confirmação
+        e = quadro.Entrada(pronto)
+        vez = self.pagina("Google Fotos", coluna(rotulo("Entre na sua conta na página que abriu e permita o acesso às fotos que você escolher."),
+                                                 rotulo("Esperando o Google…", "fraco")), self.adicionar, e.fechar, ocupada=True)
+        try:
+            subprocess.Popen(["chromium", e.url], start_new_session=True, cwd=quadro.CASA)
+        except OSError as erro:
+            print("quadro:", erro, flush=True)
+            self.problema("Google Fotos", "não consegui abrir o navegador", self.google_navegador)
+
+    def google_escolher(self, e):
+        vez = self.pagina("Google Fotos", self.qr(
+            e.url, rotulo("Aponte a câmera do celular, marque as fotos e toque em Concluir."), rotulo("Esperando você escolher…", "fraco"),
+            rotulo("Use a mesma conta do Google no celular.", "fraco")), self.adicionar, e.fechar, ocupada=True)
+
+        def escolheu(sim, erro):
+            if vez != self.vez:
+                return
+            if erro:
+                return self.google_entrar("O acesso venceu. Entre de novo.") if isinstance(erro, quadro.Vencido) else self.problema("Google Fotos", erro, self.google)
+            if not sim:
+                return
+            self.ao_sair = None  # a sessão continua aberta para baixar
+            daqui, avisar = self.andamento("Baixando do Google Fotos", e.fechar)
+            em_segundo_plano(lambda: e.baixar(avisar), lambda r, x: daqui == self.vez and (
+                self.problema("Google Fotos", x, self.google) if x else self.resultado(r)))
+        em_segundo_plano(e.esperar, escolheu)
+
+    # Ajustes
+    def ajustes(self):
+        nomes = {"suave": "Suave", "zoom": "Zoom lento", "deslizar": "Deslizar", "variar": "Variar"}
+        a = quadro.ajustes()
+        textos = {"minutos": lambda v: f"{v} min" if v else "Nunca", "segundos": lambda v: f"{v} s" if v < 60 else f"{v // 60} min",
+                  "transicao": nomes.get, "hora": lambda v: "Sim" if v else "Não", "noite": lambda v: "Sim" if v else "Não",
+                  "escurece": lambda v: f"{v} h", "clareia": lambda v: f"{v} h"}
+        c = coluna()
+
+        def linha(chave, nome):
+            l = com_classe(Gtk.Box(spacing=6), "linha")
+            valor = Gtk.Label(label=textos[chave](a[chave]), width_chars=10)
+
+            def mexer(passo):
+                novo = quadro.mudar(chave, passo)
+                valor.set_text(textos[chave](novo[chave]))
+                horas.set_visible(novo["noite"])
+            l.pack_start(rotulo(nome), True, True, 0)
+            l.pack_start(botao(f"{nome}: menos", lambda: mexer(-1), icone="list-remove-symbolic"), False, False, 0)
+            l.pack_start(valor, False, False, 0)
+            l.pack_start(botao(f"{nome}: mais", lambda: mexer(1), icone="list-add-symbolic"), False, False, 0)
+            return l
+        horas = coluna()
+        for w in (linha("minutos", "Começar sem uso após"), linha("segundos", "Cada foto fica"), linha("transicao", "Transição"),
+                  linha("hora", "Hora e tempo na foto"), linha("noite", "Tela escura à noite"), horas):
+            c.add(w)
+        horas.add(linha("escurece", "Escurece às"))
+        horas.add(linha("clareia", "Clareia às"))
+        if quadro.google().get("client_id"):
+            c.add(botao("Sair do Google Fotos", lambda: em_segundo_plano(lambda: quadro.esquecer(tudo=True), lambda _r, _e: self.ajustes())))
+        self.pagina("Ajustes do quadro", self.rolavel(c))
+        horas.set_visible(a["noite"])
+
+
+class App(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="br.raspos.Quadro", flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+        self.janela = self.apresentacao = None
+
+    def do_startup(self):
+        Gtk.Application.do_startup(self)
+        css = Gtk.CssProvider()
+        css.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme", True)
+        Gtk.IconTheme.get_default().append_search_path("/usr/local/share/raspos/icones")
+
+    def do_command_line(self, linha):
+        if "--comecar" in linha.get_arguments():
+            # Ninguém está mexendo, mas um envio ou uma escolha no celular pode estar em andamento
+            if not self.apresentacao and not (self.janela and self.janela.ocupada) and quadro.fotos():
+                self.comecar(sozinha=True)
+            return 0
+        if not self.janela:
+            self.janela = Janela(self)
+            self.janela.connect("destroy", lambda _w: setattr(self, "janela", None))
+        if self.apresentacao:
+            self.apresentacao.destroy()
+        self.janela.present()
+        return 0
+
+    def comecar(self, sozinha=False, primeira=None):
+        if self.apresentacao:
+            return self.apresentacao.present()
+        a = self.apresentacao = Apresentacao(sozinha, primeira)
+
+        def fechou(_w):
+            self.apresentacao = None
+            if self.janela:
+                self.janela.ocupada or self.janela.inicio()
+        a.connect("destroy", fechou)
+        self.add_window(a)
+        a.present()
+        return None
+
+
+if __name__ == "__main__":
+    GLib.set_prgname("raspos-quadro")
+    sys.exit(App().run(sys.argv))

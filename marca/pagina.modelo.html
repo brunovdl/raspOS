@@ -66,7 +66,7 @@ nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:clamp(20px,3vw,40px)}na
 @media(max-width:760px){.hero,.duo,.lado{grid-template-columns:minmax(0,1fr)}.var{grid-template-columns:repeat(2,minmax(0,1fr))}.logos{grid-template-columns:minmax(0,1fr)}.cores{grid-template-columns:repeat(2,minmax(0,1fr))}.cores div{padding-top:32px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.tela *{animation:none!important}}
 </style></head><body>
-<header><nav><a href="#lume">Lume</a><a href="#casa">Casa</a><a href="#tempo">Tempo</a><a href="#email">Email</a><a href="#arquivos">Arquivos</a><a href="#loja">RaspOStore</a><a href="#novidades">Novidades</a><a href="#instalar">Instalar</a><a href="#todas">Telas</a><a href="#marca">Marca</a></nav>
+<header><nav><a href="#lume">Lume</a><a href="#casa">Casa</a><a href="#tempo">Tempo</a><a href="#email">Email</a><a href="#quadro">Quadro</a><a href="#arquivos">Arquivos</a><a href="#loja">RaspOStore</a><a href="#novidades">Novidades</a><a href="#instalar">Instalar</a><a href="#todas">Telas</a><a href="#marca">Marca</a></nav>
 <div class="hero"><div><h1>O Raspberry Pi na ponta do dedo</h1>
 <p>O raspOS é um sistema em português para o Raspberry Pi 3B+ com tela de toque de 3,5 polegadas. Tem um assistente que mora na barra, controla as luzes e a TV da casa, lê e envia email, organiza arquivos e fotos com o dedo, instala apps com um toque e recebe novidades sem regravar o cartão.</p>
 <a class="bt" href="#instalar">Baixar o raspOS</a>
@@ -105,6 +105,13 @@ nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:clamp(20px,3vw,40px)}na
 <div class="pi"><div class="tela"><img src="docs/telas/54-email.png" alt="Entrada do Email com mensagens de exemplo, as não lidas em negrito" style="animation:none"></div></div></div>
 <div class="duo"><figure><div class="tela"><img src="docs/telas/55-email-mensagem.png" alt="Mensagem aberta com um anexo e os botões Responder, Arquivar e Excluir" style="animation:none"></div><figcaption><b>Leitura</b>As mensagens recentes abrem sem internet</figcaption></figure>
 <figure><div class="tela"><img src="docs/telas/58-email-conectar.png" alt="Conectar o Gmail, com um QR code para criar a senha de app no celular" style="animation:none"></div><figcaption><b>Conectar</b>A senha fica guardada só no aparelho</figcaption></figure></div></section>
+
+<section id="quadro" class="pale"><div class="lado"><div><h2>Quadro: suas fotos quando ninguém está usando</h2>
+<p>Depois de 5 minutos sem uso, o Pi vira um porta-retratos, com a hora e a temperatura no canto. Um toque traz o sistema de volta.</p>
+<ol class="passos"><li><b>Traga as fotos</b> do celular pelo Wi-Fi, do Google Fotos, de uma pasta ou de um pendrive.</li><li><b>Escolha o ritmo:</b> transição suave, zoom lento ou deslizar, e quanto tempo cada foto fica.</li><li><b>Durma em paz:</b> à noite, a tela fica escura.</li></ol></div>
+<div class="pi"><div class="tela"><img src="docs/telas/65-quadro.png" alt="Foto de montanhas em tela cheia, com a hora e a temperatura no canto" style="animation:none"></div></div></div>
+<div class="duo"><figure><div class="tela"><img src="docs/telas/67-quadro-adicionar.png" alt="Adicionar fotos: Google Fotos, Enviar do celular e Deste aparelho" style="animation:none"></div><figcaption><b>Três caminhos</b>No Google Fotos, você escolhe as fotos pelo celular</figcaption></figure>
+<figure><div class="tela"><img src="docs/telas/68-quadro-ajustes.png" alt="Ajustes do quadro: tempo sem uso, tempo de cada foto, transição, hora e tempo" style="animation:none"></div><figcaption><b>Do seu jeito</b>Tudo se ajusta com um toque</figcaption></figure></div></section>
 
 <section id="arquivos"><div class="lado"><div><h2>Arquivos e Fotos: feitos para o dedo, não para o mouse</h2>
 <p>O raspOS tem o próprio explorador de arquivos e o próprio visualizador de fotos, desenhados para a tela pequena.</p>
@@ -166,6 +173,7 @@ const G=[["Início e janelas",[["01-inicio","Tela inicial"],["31-menu","Menu do 
 ["Ajustes",[["07-ajustes","Ajustes"],["07b","Ajustes, rolado"],["08-atualizar","Atualizar o raspOS"],["32-atualizando","Atualizando, com progresso"],["33-memoria","Memória extra"],["21-calibrar","Calibrar toque"],["09-girar","Girar a tela"],["10-senha","Trocar senha"],["11-sobre","Sobre"]]],
 ["Lume",[["35-lume","Conversa com o Lume"],["36-lume-confirmar","Confirmação de um comando"],["37-lume-aviso","Aviso em balão"],["62-lume-avisos","Central de avisos"],["63-lume-aconteceu","O que aconteceu hoje"],["64-lume-emergencia","Falta de memória"],["53-lume-foto","Foto baixada pelo Lume"],["38-lume-ajustes","Ajustes do Lume"],["50-lume-inteligencia","Escolher a inteligência"],["52-lume-chave","Chave pelo celular"],["51-lume-modelos","Modelos do Groq"]]],
 ["Tempo",[["39-tempo","Tempo"],["40-tempo-local","Local da previsão"]]],
+["Quadro",[["65-quadro","Apresentação"],["66-quadro-galeria","Fotos do quadro"],["67-quadro-adicionar","Adicionar fotos"],["68-quadro-ajustes","Ajustes do quadro"]]],
 ["Arquivos e Fotos",[["13-arquivos","Pasta pessoal"],["41-arquivos-pasta","Pasta com fotos"],["42-arquivos-menu","Menu ao segurar um arquivo"],["43-arquivos-colar","Colar em outra pasta"],["44-arquivos-marcar","Marcar vários"],["45-arquivos-desfazer","Desfazer a exclusão"],["46-arquivos-renomear","Renomear"],["47-arquivos-detalhes","Detalhes"],["48-arquivos-locais","Locais"],["49-fotos-galeria","Galeria de fotos"],["18-fotos","Foto em tela cheia"]]],
 ["Email",[["54-email","Entrada"],["55-email-mensagem","Mensagem com anexo"],["56-email-menu","Menu ao segurar uma mensagem"],["57-email-escrever","Escrever"],["58-email-conectar","Conectar o Gmail"]]],
 ["Casa",[["29-casa","Casa"],["30-casa-comodo","Cômodo e velocidade do ventilador"],["59-casa-tv","Controle da TV"],["60-casa-rotinas","Rotinas"],["61-casa-rotina","Editar uma rotina"]]],

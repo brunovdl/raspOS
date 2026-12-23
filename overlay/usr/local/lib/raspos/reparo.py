@@ -37,7 +37,7 @@ LEITURAS = {
 LER_SYSTEMCTL = {"status", "show", "is-active", "is-failed", "is-enabled", "list-units", "list-timers", "list-unit-files", "cat"}
 SEM_ARQUIVO = {"cat", "head", "tail", "wc", "grep", "sort", "uniq", "cut"}
 # Nunca, nem com confirmação: segredos, os aparelhos da casa e o email da pessoa
-PROIBIDO = (r"lume-chaves|/etc/g?shadow|\.ssh\b|/raspos/casa\b|aparelhos\.json|tv\.json|raspos-email|contas\.json|GLOBAL_PW|"
+PROIBIDO = (r"lume-chaves|/etc/g?shadow|\.ssh\b|/raspos/casa\b|aparelhos\.json|tv\.json|raspos-email|raspos-quadro/google|contas\.json|GLOBAL_PW|"
             r"dietpi-wifi|wpa_supplicant|/environ\b|:?8130\b|:?8140\b|/confirmar\b|lume\.json|raspos-casa\s+(?!restart|status)\w|id_(rsa|ed25519)")
 
 

@@ -5,6 +5,7 @@ xserver-xorg-input-libinput
 xinit
 x11-xserver-utils
 x11-utils
+libxss1
 xinput
 openbox
 unclutter-xfixes

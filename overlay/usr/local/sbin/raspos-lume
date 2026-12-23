@@ -1552,7 +1552,7 @@ class Vigia:
     """Olha o sistema e faz o Lume contar o que aconteceu. Quem conserta é o Medico.
     Cada olhada roda separada, para uma com problema não calar as outras."""
 
-    PROGRAMAS = {"chromium": "a Internet", "llama-server": "a minha IA", "raspos-email": "o Email", "raspos-fotos": "o Fotos",
+    PROGRAMAS = {"chromium": "a Internet", "llama-server": "a minha IA", "raspos-email": "o Email", "raspos-fotos": "o Fotos", "raspos-quadro": "o Quadro",
                  "raspos-arquivos": "o Arquivos", "lxterminal": "o Terminal", "mousepad": "o Texto", "galculator": "a Calculadora", "lxtask": "as Tarefas", "raspos-interface": "a interface", "Xorg": "a tela", "stress-ng": "um teste de estresse"}
     # Trabalho pesado esperado: instalações e o próprio Lume pensando
     ESPERADO = ("llama-server", "apt", "apt-get", "dpkg", "dpkg-deb", "dietpi-software", "xz", "raspos-atualizar")

@@ -14,6 +14,7 @@ DietPi (Debian 13) com interface de toque em português para telas de 3,5" (480x
 - **Casa:** luzes e ventiladores Smart Life (Tuya) e TV Samsung pela rede local, sem depender da internet, com rotinas por horário.
 - **Email:** Gmail, Yahoo, iCloud e outros provedores com IMAP em uma Entrada só, com anexos, busca e aviso na barra.
 - **Arquivos e Fotos:** explorador e visualizador próprios, feitos para o dedo. Segurar um arquivo abre o menu dele.
+- **Quadro:** porta-retratos que começa sozinho quando ninguém usa o Pi, com fotos do celular, do Google Fotos ou do aparelho.
 - **Tempo:** previsão por hora e por dia, com a temperatura de agora sempre na barra.
 - **RaspOStore:** o catálogo do DietPi com descrições em português, instalação com um toque e barra de progresso.
 - **Atualização pela tela:** as versões novas chegam pela internet, sem regravar o cartão.
@@ -28,7 +29,7 @@ Todas as telas estão no [site](https://brunovdl.github.io/raspOS/#todas), que t
 
 | App | Origem |
 | --- | --- |
-| Tela inicial, Ajustes, Casa, Tempo, Lume, RaspOStore, Email, Arquivos, Fotos | Próprios do raspOS (Python e GTK 3) |
+| Tela inicial, Ajustes, Casa, Tempo, Lume, RaspOStore, Email, Arquivos, Fotos, Quadro | Próprios do raspOS (Python e GTK 3) |
 | Internet, Terminal, Texto, Calculadora, Tarefas | Chromium, LXTerminal, Mousepad, Galculator e LXTask |
 | Teclado na tela | Onboard, com um ajuste para os acentos e símbolos |
 
@@ -82,6 +83,18 @@ Segure um arquivo ou pasta para copiar, recortar, colar, renomear, excluir, marc
 - Colar nunca substitui: um nome repetido vira “nome (2)”. Mover entre discos só apaga o original depois da cópia completa.
 - Excluir manda para a Lixeira do próprio disco. Num pendrive, o espaço só volta depois de esvaziar a Lixeira.
 - Pelo terminal: `raspos-arquivos [pasta]` e `raspos-fotos [arquivo]`.
+
+## Quadro
+Passa as suas fotos em tela cheia, com transição suave, zoom lento ou deslizar. Começa sozinho depois de 5 minutos sem uso (configurável) e escurece à noite.
+
+| ![Apresentação](docs/telas/65-quadro.png)<br>Apresentação | ![Fotos do quadro](docs/telas/66-quadro-galeria.png)<br>Fotos do quadro | ![Ajustes](docs/telas/68-quadro-ajustes.png)<br>Ajustes |
+| :---: | :---: | :---: |
+
+- As fotos entram pelo celular (QR code, no mesmo Wi-Fi), por uma pasta, um pendrive ou o SSD, ou pelo Google Fotos. O Quadro guarda uma cópia reduzida em `~/Imagens/Quadro`; as originais não mudam.
+- **Google Fotos:** o Google não deixa outros apps lerem a biblioteca nem os álbuns. Você escolhe as fotos no celular, até 2.000 por vez, e o Pi baixa as escolhidas. Fotos novas não entram sozinhas.
+- Na primeira vez, o Google Fotos pede um cliente OAuth do tipo **App para computador**, com a **Google Photos Picker API** ativa. A página aberta pelo QR code mostra os passos. O login é feito no navegador do Pi.
+- Com o projeto do Google em modo de teste, o acesso vence em 7 dias. As fotos já baixadas continuam no quadro.
+- O acesso fica em `~/.local/share/raspos-quadro/google.json`, sem criptografia, num arquivo que só o usuário `dietpi` e o root leem.
 
 ## Casa
 Controla interruptores Smart Life (Tuya) pela rede local. O serviço `raspos-casa` guarda as chaves dos aparelhos em `/var/lib/raspos/casa/` (só o usuário `dietpi` lê) e atende a tela em `127.0.0.1:8130`.
