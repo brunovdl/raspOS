@@ -68,7 +68,7 @@ nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:clamp(20px,3vw,40px)}na
 </style></head><body>
 <header><nav><a href="#lume">Lume</a><a href="#casa">Casa</a><a href="#tempo">Tempo</a><a href="#email">Email</a><a href="#quadro">Quadro</a><a href="#arquivos">Arquivos</a><a href="#loja">RaspOStore</a><a href="#novidades">Novidades</a><a href="#instalar">Instalar</a><a href="#todas">Telas</a><a href="#marca">Marca</a></nav>
 <div class="hero"><div><h1>O Raspberry Pi na ponta do dedo</h1>
-<p>O raspOS é um sistema em português para o Raspberry Pi 3B+ com tela de toque de 3,5 polegadas. Tem um assistente que mora na barra, controla as luzes e a TV da casa, lê e envia email, organiza arquivos e fotos com o dedo, instala apps com um toque e recebe novidades sem regravar o cartão.</p>
+<p>O raspOS é um sistema em português para o Raspberry Pi 3B+ com tela de toque de 3,5 polegadas. Tem um assistente que mora na barra, controla as luzes e a TV da casa, lê e envia email, organiza arquivos com o dedo, vira um porta-retratos quando ninguém está usando, instala apps com um toque e recebe novidades sem regravar o cartão.</p>
 <a class="bt" href="#instalar">Baixar o raspOS</a>
 <button id="repetir">Ver a abertura de novo</button></div>
 <div><div class="pi"><div class="tela" id="boot" aria-label="Simulação do raspOS: toque na tela para usar">
@@ -76,7 +76,7 @@ nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:clamp(20px,3vw,40px)}na
 <p id="legenda" aria-live="polite">Toque na tela para experimentar</p></div></div></header>
 
 <section id="lume" class="pale"><div class="lado"><div><h2>Lume: um assistente que mora no sistema</h2>
-<p>O Lume fica na barra, ao lado do logo. Um toque no rosto dele abre a conversa. Ele responde em português e roda comandos no terminal. Também lê a temperatura e o espaço dos discos, conta a previsão, acende as luzes da Casa e pesquisa na Wikipédia.</p>
+<p>O Lume fica na barra, ao lado do logo. Um toque no rosto dele abre a conversa. Ele responde em português e roda comandos no terminal. Também lê a temperatura e o espaço dos discos, conta a previsão, acende as luzes da Casa e pesquisa na Wikipédia. Se você abrir outro app, a conversa fica guardada e a resposta chega num balão.</p>
 <p>A inteligência roda no próprio Pi, sem nuvem. Quem quiser respostas em segundos pode ligar o Groq, com a própria chave. Ele também vigia o aparelho: avisa num balão quando algo acontece e corrige sozinho o que dá para corrigir.</p>
 <div class="caras"><figure><img src="overlay/usr/local/share/raspos/lume/normal.svg" alt="Lume tranquilo" width="64" height="64"><figcaption>tranquilo</figcaption></figure><figure><img src="overlay/usr/local/share/raspos/lume/pensando.svg" alt="Lume pensando" width="64" height="64"><figcaption>pensando</figcaption></figure><figure><img src="overlay/usr/local/share/raspos/lume/feliz.svg" alt="Lume feliz" width="64" height="64"><figcaption>feliz</figcaption></figure><figure><img src="overlay/usr/local/share/raspos/lume/preocupado.svg" alt="Lume preocupado" width="64" height="64"><figcaption>preocupado</figcaption></figure><figure><img src="overlay/usr/local/share/raspos/lume/dormindo.svg" alt="Lume dormindo" width="64" height="64"><figcaption>dormindo</figcaption></figure></div></div>
 <div class="pi"><div class="tela"><img src="docs/telas/35-lume.png" alt="Conversa com o Lume sobre temperatura, chuva, kernel e Santos Dumont" style="animation:none"></div></div></div>
@@ -95,8 +95,8 @@ nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:clamp(20px,3vw,40px)}na
 <div class="duo"><figure><div class="tela"><img src="docs/telas/59-casa-tv.png" alt="Controle da TV com volume, setas, fonte e atalhos de apps" style="animation:none"></div><figcaption><b>TV Samsung pela rede</b>Ligar, volume, canais, setas e apps, nos modelos de 2016 em diante</figcaption></figure>
 <figure><div class="tela"><img src="docs/telas/61-casa-rotina.png" alt="Rotina Boa noite, à meia-noite, todos os dias" style="animation:none"></div><figcaption><b>Rotinas</b>À meia-noite, tudo desligado. Com exceções por cômodo, se você quiser</figcaption></figure></div></section>
 
-<section id="tempo" class="pale"><div><h2>Tempo: a previsão sempre à vista</h2><p>A temperatura de agora fica na barra, com um ícone que muda com o clima. No app, a previsão das próximas horas e dos próximos dias. O local vem da rede ou da cidade que você escolher.</p></div>
-<div class="duo"><figure><div class="tela"><img src="docs/telas/39-tempo.png" alt="Tempo com 28 graus e garoa, previsão por hora e por dia" style="animation:none"></div><figcaption><b>Agora, por hora e por dia</b>Chance de chuva em cada hora</figcaption></figure>
+<section id="tempo" class="pale"><div><h2>Tempo: a previsão sempre à vista</h2><p>A temperatura de agora fica na barra, com um ícone que muda com o clima. Quando chega email novo, o envelope toma o lugar dela. No app, a previsão das próximas horas e dos próximos dias. O local vem da rede ou da cidade que você escolher.</p></div>
+<div class="duo"><figure><div class="tela"><img src="docs/telas/39-tempo.png" alt="Tempo com 31 graus e céu nublado, previsão por hora e por dia" style="animation:none"></div><figcaption><b>Agora, por hora e por dia</b>Chance de chuva em cada hora</figcaption></figure>
 <figure><div class="tela"><img src="docs/telas/40-tempo-local.png" alt="Escolha do local da previsão: pela rede ou por uma cidade" style="animation:none"></div><figcaption><b>Você escolhe o local</b>Automático pela rede ou qualquer cidade</figcaption></figure></div></section>
 
 <section id="email"><div class="lado"><div><h2>Email: todas as contas em uma Entrada só</h2>
@@ -107,7 +107,7 @@ nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:clamp(20px,3vw,40px)}na
 <figure><div class="tela"><img src="docs/telas/58-email-conectar.png" alt="Conectar o Gmail, com um QR code para criar a senha de app no celular" style="animation:none"></div><figcaption><b>Conectar</b>A senha fica guardada só no aparelho</figcaption></figure></div></section>
 
 <section id="quadro" class="pale"><div class="lado"><div><h2>Quadro: suas fotos quando ninguém está usando</h2>
-<p>Depois de 5 minutos sem uso, o Pi vira um porta-retratos, com a hora e a temperatura no canto. Um toque traz o sistema de volta.</p>
+<p>Depois de 5 minutos sem uso, o Pi vira um porta-retratos, com a hora e a temperatura no canto. Um toque na foto mostra os botões para passar, pausar ou fechar.</p>
 <ol class="passos"><li><b>Traga as fotos</b> do celular pelo Wi-Fi, do Google Fotos, de uma pasta ou de um pendrive.</li><li><b>Escolha o ritmo:</b> transição suave, zoom lento ou deslizar, e quanto tempo cada foto fica.</li><li><b>Durma em paz:</b> à noite, a tela fica escura.</li></ol></div>
 <div class="pi"><div class="tela"><img src="docs/telas/65-quadro.png" alt="Foto de montanhas em tela cheia, com a hora e a temperatura no canto" style="animation:none"></div></div></div>
 <div class="duo"><figure><div class="tela"><img src="docs/telas/67-quadro-adicionar.png" alt="Adicionar fotos: Google Fotos, Enviar do celular e Deste aparelho" style="animation:none"></div><figcaption><b>Três caminhos</b>No Google Fotos, você escolhe as fotos pelo celular</figcaption></figure>
@@ -123,7 +123,7 @@ nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:clamp(20px,3vw,40px)}na
 <section id="loja" class="pale"><div class="lado"><div><h2>RaspOStore: instalar um app é tocar em um botão</h2>
 <p>A loja traz o catálogo do DietPi, com 214 apps, para dentro da tela. Cada um tem descrição em português, e a busca funciona com ou sem acento. Os que não rodam neste aparelho aparecem como incompatíveis e não podem ser instalados.</p>
 <ol class="passos"><li><b>Procure</b> por nome ou por assunto, como “música” ou “câmera”.</li><li><b>Toque em Instalar</b> e acompanhe a barra de progresso. Você pode sair da loja: a instalação continua.</li><li><b>Abra</b> pelo ícone, que já aparece na tela inicial, ou pelo navegador de outro aparelho da casa.</li></ol></div>
-<div class="pi"><div class="tela"><img src="docs/telas/25-loja-categoria.png" alt="RaspOStore com Icecast, Jellyfin, Kavita e Kodi" style="animation:none"></div></div></div>
+<div class="pi"><div class="tela"><img src="docs/telas/25-loja-categoria.png" alt="RaspOStore na categoria Música e vídeo, com Airsonic-Advanced, Ampache e Beets" style="animation:none"></div></div></div>
 <ul class="vitrine">
 <li><img src="overlay/usr/local/share/raspos/loja/icones/jellyfin.png" alt="" width="48" height="48"><span>Jellyfin</span></li>
 <li><img src="overlay/usr/local/share/raspos/loja/icones/home-assistant.png" alt="" width="48" height="48"><span>Home Assistant</span></li>
@@ -147,10 +147,12 @@ nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:clamp(20px,3vw,40px)}na
 
 <section id="dia"><div><h2>O dia a dia cabe em 480 por 320</h2><p>Navegador, texto, terminal, calculadora, som e Wi-Fi, com alvos grandes para o dedo e teclado virtual. Os ajustes ficam no menu do logo, e a tela inicial, só com os seus apps.</p></div>
 <div class="duo"><figure><div class="tela"><img src="docs/telas/16-abertos.png" alt="Lista de apps abertos com ícone, nome e botão de fechar" style="animation:none"></div><figcaption><b>Apps abertos</b>Toque no nome para voltar ao app ou no ✕ para fechar</figcaption></figure>
-<figure><div class="tela"><img src="docs/telas/22-internet.png" alt="Navegador aberto, com uso do sistema na barra" style="animation:none"></div><figcaption><b>Barra sempre à vista</b>Processador, temperatura e memória em tempo real</figcaption></figure></div></section>
+<figure><div class="tela"><img src="docs/telas/22-internet.png" alt="Navegador aberto, com uso do sistema na barra" style="animation:none"></div><figcaption><b>Barra sempre à vista</b>Processador, temperatura e memória em tempo real</figcaption></figure>
+<figure><div class="tela"><img src="docs/telas/05-som.png" alt="Balão do volume aberto sobre a tela inicial, com os botões − e +" style="animation:none"></div><figcaption><b>Volume num toque</b>O ícone de som abre um balão com − e +, que some sozinho</figcaption></figure>
+<figure><div class="tela"><img src="docs/telas/27-personalizar.png" alt="Tela inicial em modo de edição, com os botões Mover, Retirar, Adicionar e Pronto" style="animation:none"></div><figcaption><b>Do seu jeito</b>Segure um ícone para mover, retirar ou trazer de volta</figcaption></figure></div></section>
 
 <section class="pale"><div><h2>Sempre dá para ver o que está acontecendo</h2><p>Instalar um app ou atualizar o sistema mostra uma barra de progresso com a etapa, a porcentagem e o tempo. E, quando a memória aperta, dá para usar um pedaço do cartão como memória extra.</p></div>
-<div class="duo"><figure><div class="tela"><img src="docs/telas/34-loja-instalando.png" alt="Instalando Jellyfin, com barra de progresso em 54%" style="animation:none"></div><figcaption><b>Instalando um app</b>A barra avança a cada etapa da instalação</figcaption></figure>
+<div class="duo"><figure><div class="tela"><img src="docs/telas/34-loja-instalando.png" alt="Instalando Jellyfin, com barra de progresso em 41%" style="animation:none"></div><figcaption><b>Instalando um app</b>A barra avança a cada etapa da instalação</figcaption></figure>
 <figure><div class="tela"><img src="docs/telas/33-memoria.png" alt="Memória extra com as opções Desligada, 512 MB e 1 GB" style="animation:none"></div><figcaption><b>Memória extra</b>Ajustes > Memória extra, sem reiniciar</figcaption></figure></div></section>
 
 <section><div><h2>Da tomada à tela inicial em cerca de 20 segundos</h2><p>Os gomos acendem enquanto o sistema carrega. Se algo falhar, o texto técnico volta a aparecer para mostrar o problema.</p></div>
@@ -181,14 +183,14 @@ const G=[["Início e janelas",[["01-inicio","Tela inicial"],["31-menu","Menu do 
 ["Programas",[["22-internet","Internet"],["12-terminal","Terminal"],["14-texto","Texto"],["15-calc","Calculadora"],["17-tarefas","Tarefas"]]]];
 document.getElementById("telas").innerHTML=G.map(([g,l])=>`<h3>${g}</h3><div class="grade">${l.map(([a,n,o])=>`<figure><img src="docs/telas/${a}.png" loading="lazy" alt="Tela ${n}" width="480" height="320"><figcaption><b>${n}</b>${o?`<span class="obs">${o}</span>`:""}</figcaption></figure>`).join("")}</div>`).join("");
 /* Simulação do raspOS com telas reais capturadas no Pi: áreas de toque e um passeio automático */
-const X=[455,0,25,32,"inicio"],XL=[438,38,42,26,"inicio"],LOGO=[0,0,40,34,"menu"],LUME=[44,0,40,34,"lume"],CLIMA=[284,0,52,34,"tempo"];
+const X=[455,0,25,32,"inicio"],XL=[438,38,42,26,"inicio"],LOGO=[0,0,40,34,"menu"],LUME=[44,0,40,34,"lume"],CARTA=[284,0,50,34,"email"];
 const T={
-inicio:{a:[LOGO,LUME,CLIMA,[30,44,68,88,"casa"],[146,44,68,88,"tempo"],[380,44,72,88,"email"],[30,141,68,88,"arquivos"],[146,238,72,82,"loja"]],l:"Tela inicial: toque num app, no logo ou no rostinho do Lume"},
+inicio:{a:[LOGO,LUME,CARTA,[30,44,68,88,"casa"],[146,44,68,88,"tempo"],[380,44,72,88,"email"],[30,141,68,88,"arquivos"],[30,238,68,82,"quadro"],[264,238,68,82,"loja"]],l:"Tela inicial: toque num app, no logo ou no rostinho do Lume"},
 menu:{a:[[0,40,200,36,"inicio"],[0,160,200,36,"ajustes"],[200,34,280,286,"inicio"],[0,76,200,84,"inicio"],[0,208,200,38,"inicio"]],l:"O menu do logo: tela inicial, Wi-Fi, tarefas, ajustes e desligar"},
-lume:{a:[XL,LOGO,LUME,[388,38,48,26,"lume-avisos"],[30,286,420,30,"lume-confirmar"],[430,286,50,30,"lume-confirmar"]],l:"O Lume responde sobre o Pi, o tempo e o mundo. Toque no campo para pedir algo"},
-"lume-avisos":{a:[XL,LOGO,LUME,[372,66,48,30,"lume"]],l:"Avisos: o que aconteceu no sistema e o que o Lume resolveu sozinho"},
-"lume-confirmar":{a:[XL,LOGO,[12,260,224,26,"lume"],[242,260,228,26,"lume-feito"]],l:"Você pediu: “Apague a pasta fotos-velhas”. Comandos sem volta pedem confirmação"},
-"lume-feito":{a:[XL,LOGO,LUME,[30,286,420,30,"lume-confirmar"]],l:"Feito. Cada comando fica registrado no diário do Lume"},
+lume:{a:[X,XL,LOGO,LUME,[388,38,48,26,"lume-avisos"],[30,286,420,30,"lume-confirmar"],[430,286,50,30,"lume-confirmar"]],l:"O Lume responde sobre o Pi, o tempo e o mundo. Toque no campo para pedir algo"},
+"lume-avisos":{a:[X,XL,LOGO,LUME,[372,66,48,30,"lume"]],l:"Avisos: o que aconteceu no sistema e o que o Lume resolveu sozinho"},
+"lume-confirmar":{a:[X,XL,LOGO,[12,260,224,26,"lume"],[242,260,228,26,"lume-feito"]],l:"Você pediu: “Apague a pasta fotos-velhas”. Comandos sem volta pedem confirmação"},
+"lume-feito":{a:[X,XL,LOGO,LUME,[30,286,420,30,"lume-confirmar"]],l:"Feito. Cada comando fica registrado no diário do Lume"},
 casa:{a:[X,LOGO,LUME,[250,222,218,54,"casa-cozinha"],[322,42,154,38,"casa-tudo"],[0,286,236,34,"casa-tv"],[242,286,238,34,"casa-rotinas"]],l:"Casa: toque na luz da Cozinha, na TV, nas Rotinas ou em Desligar tudo"},
 "casa-cozinha":{a:[X,LOGO,LUME,[250,222,218,54,"casa"],[322,42,154,38,"casa-tudo"],[0,286,236,34,"casa-tv"],[242,286,238,34,"casa-rotinas"]],l:"A luz da Cozinha acendeu. Responde na hora, pela rede de casa"},
 "casa-tudo":{a:[X,LOGO,LUME,[250,222,218,54,"casa-cozinha"],[0,286,236,34,"casa-tv"],[242,286,238,34,"casa-rotinas"]],l:"Desligar tudo apaga a casa inteira com um toque"},
@@ -196,6 +198,10 @@ casa:{a:[X,LOGO,LUME,[250,222,218,54,"casa-cozinha"],[322,42,154,38,"casa-tudo"]
 "casa-rotinas":{a:[X,LOGO,LUME,[4,42,50,40,"casa"],[4,84,340,50,"casa-rotina"]],l:"Rotinas por horário e dia da semana. Toque em Boa noite"},
 "casa-rotina":{a:[X,LOGO,LUME,[4,42,50,40,"casa-rotinas"],[414,42,62,40,"casa-rotinas"]],l:"À meia-noite, todas as luzes, os ventiladores e a TV desligam"},
 tempo:{a:[X,LOGO,LUME],l:"Tempo: agora, por hora e pelos próximos dias. A temperatura também fica na barra"},
+quadro:{a:[X,LOGO,LUME,[8,42,150,40,"quadro-fotos"],[164,42,150,40,"quadro-adicionar"],[322,42,150,40,"quadro-ajustes"],[0,110,480,210,"quadro-fotos"]],l:"Quadro: as suas fotos. Toque em Começar, ou deixe o Pi 5 minutos sem uso"},
+"quadro-fotos":{a:[[0,0,480,320,"inicio"]],l:"O porta-retratos, em tela cheia. No Pi, um toque mostra os botões de passar, pausar e fechar"},
+"quadro-adicionar":{a:[X,LOGO,LUME,[4,42,50,40,"quadro"]],l:"As fotos vêm do Google Fotos, do celular ou do próprio aparelho"},
+"quadro-ajustes":{a:[X,LOGO,LUME,[4,42,50,40,"quadro"]],l:"Quando começa, quanto cada foto fica e o tipo de transição"},
 loja:{a:[X,LOGO,LUME,[8,258,464,50,"loja-app"]],l:"RaspOStore: mais de 200 apps em português. Toque em Música e vídeo"},
 "loja-app":{a:[X,LOGO,LUME,[8,44,50,52,"loja"]],l:"Cada app tem descrição e um botão Instalar, com barra de progresso"},
 email:{a:[X,LOGO,LUME,[0,84,480,42,"email-mensagem"]],l:"Email: as suas contas em uma Entrada só. Toque na primeira mensagem"},
@@ -205,9 +211,9 @@ arquivos:{a:[X,LOGO,LUME,[188,84,90,84,"arquivos-pasta"]],l:"Arquivos: a pasta p
 "arquivos-menu":{a:[X,LOGO,LUME,[30,128,104,62,"arquivos-colar"],[0,270,480,50,"arquivos-pasta"]],l:"Copiar, recortar, renomear, excluir… Toque em Copiar"},
 "arquivos-colar":{a:[X,LOGO,LUME,[188,84,90,84,"arquivos-pasta"]],l:"Vá até a pasta de destino e toque em Colar aqui"},
 ajustes:{a:[X,LOGO,LUME],l:"Ajustes: atualizar o sistema, calibrar o toque, girar a tela e mais"}};
-const PASSEIO=[[64,16],[410,50],[396,81],[200,300],[355,272],[459,50],[64,86],[360,250],[118,303],[28,62],[360,303],[170,108],[445,62],[28,62],[400,60],[467,12],[178,86],[467,12],[415,80],[200,105],[467,12],[64,180],[232,110],[140,110],[82,159],[467,12],[20,16],[100,218],[467,12],[178,280],[240,283],[30,70],[467,12]];
+const PASSEIO=[[64,16],[410,50],[396,81],[200,300],[355,272],[459,50],[64,86],[360,250],[118,303],[28,62],[360,303],[170,108],[445,62],[28,62],[400,60],[467,12],[178,86],[467,12],[64,270],[80,62],[240,160],[415,80],[200,105],[467,12],[64,180],[232,110],[140,110],[82,159],[467,12],[20,16],[100,178],[467,12],[298,280],[240,283],[30,70],[467,12]];
 const b=document.getElementById("boot"),img=document.getElementById("demo"),areas=document.getElementById("areas"),dedo=document.getElementById("dedo"),leg=document.getElementById("legenda");
-const TELA={"casa-tv":"telas/59-casa-tv","casa-rotinas":"telas/60-casa-rotinas","casa-rotina":"telas/61-casa-rotina","lume-avisos":"telas/62-lume-avisos",email:"telas/54-email","email-mensagem":"telas/55-email-mensagem",arquivos:"telas/13-arquivos","arquivos-pasta":"telas/41-arquivos-pasta","arquivos-menu":"telas/42-arquivos-menu","arquivos-colar":"telas/43-arquivos-colar"},foto=k=>`docs/${TELA[k]||"demo/"+k}.png`;
+const TELA={quadro:"telas/66-quadro-galeria","quadro-fotos":"telas/65-quadro","quadro-adicionar":"telas/67-quadro-adicionar","quadro-ajustes":"telas/68-quadro-ajustes","casa-tv":"telas/59-casa-tv","casa-rotinas":"telas/60-casa-rotinas","casa-rotina":"telas/61-casa-rotina","lume-avisos":"telas/62-lume-avisos",email:"telas/54-email","email-mensagem":"telas/55-email-mensagem",arquivos:"telas/13-arquivos","arquivos-pasta":"telas/41-arquivos-pasta","arquivos-menu":"telas/42-arquivos-menu","arquivos-colar":"telas/43-arquivos-colar"},foto=k=>`docs/${TELA[k]||"demo/"+k}.png`;
 Object.keys(T).forEach(k=>{new Image().src=foto(k)});
 let atual="inicio",tour=null,passo=0;
 function ir(k,inicio){atual=k;img.src=foto(k);if(!inicio)img.style.animation="none";leg.textContent=T[k].l;

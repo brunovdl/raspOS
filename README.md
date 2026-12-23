@@ -10,20 +10,30 @@ DietPi (Debian 13) com interface de toque em português para telas de 3,5" (480x
 
 ## O que ele faz
 
-- **Lume:** assistente em português que mora na barra. Responde, roda comandos, baixa arquivos, avisa num balão quando algo acontece e corrige sozinho problemas do sistema. A IA roda no próprio Pi ou, se você quiser, no Groq.
+- **Lume:** assistente em português que mora na barra e abre como qualquer outro app. Responde, roda comandos, baixa arquivos, avisa num balão quando algo acontece e corrige sozinho problemas do sistema. A IA roda no próprio Pi ou, se você quiser, no Groq.
 - **Casa:** luzes e ventiladores Smart Life (Tuya) e TV Samsung pela rede local, sem depender da internet, com rotinas por horário.
 - **Email:** Gmail, Yahoo, iCloud e outros provedores com IMAP em uma Entrada só, com anexos, busca e aviso na barra.
 - **Arquivos e Fotos:** explorador e visualizador próprios, feitos para o dedo. Segurar um arquivo abre o menu dele.
 - **Quadro:** porta-retratos que começa sozinho quando ninguém usa o Pi, com fotos do celular, do Google Fotos ou do aparelho.
-- **Tempo:** previsão por hora e por dia, com a temperatura de agora sempre na barra.
+- **Tempo:** previsão por hora e por dia, com a temperatura de agora na barra. Quando há email novo, o envelope toma o lugar dela.
 - **RaspOStore:** o catálogo do DietPi com descrições em português, instalação com um toque e barra de progresso.
 - **Atualização pela tela:** as versões novas chegam pela internet, sem regravar o cartão.
 
 | ![Lume](docs/telas/35-lume.png)<br>Lume | ![Casa](docs/telas/29-casa.png)<br>Casa | ![Tempo](docs/telas/39-tempo.png)<br>Tempo |
 | :---: | :---: | :---: |
 | ![Email](docs/telas/54-email.png)<br>Email | ![Arquivos](docs/telas/42-arquivos-menu.png)<br>Arquivos | ![RaspOStore](docs/telas/20-loja.png)<br>RaspOStore |
+| ![Quadro](docs/telas/65-quadro.png)<br>Quadro | ![Menu do logo](docs/telas/31-menu.png)<br>Menu do logo | ![Apps abertos](docs/telas/16-abertos.png)<br>Apps abertos |
 
 Todas as telas estão no [site](https://brunovdl.github.io/raspOS/#todas), que também tem uma simulação para tocar. As capturas são de um Raspberry Pi 3B+ real, com nomes, redes e fotos de exemplo.
+
+### Barra e tela inicial
+
+| ![Volume](docs/telas/05-som.png)<br>Volume | ![Personalizar a tela inicial](docs/telas/27-personalizar.png)<br>Personalizar a tela inicial | ![Teclado](docs/telas/19-teclado.png)<br>Teclado |
+| :---: | :---: | :---: |
+
+- O **logo** abre o menu com Tela inicial, Wi-Fi, Tarefas, Ajustes e Desligar. O **rostinho** abre o Lume, e o ícone de janelas mostra os apps abertos.
+- O ícone de som abre um balão com − e +, que some sozinho. Segurar o botão muda o volume sem parar.
+- Segure um ícone da tela inicial para mover, retirar ou adicionar outros.
 
 ### Apps
 
@@ -85,7 +95,7 @@ Segure um arquivo ou pasta para copiar, recortar, colar, renomear, excluir, marc
 - Pelo terminal: `raspos-arquivos [pasta]` e `raspos-fotos [arquivo]`.
 
 ## Quadro
-Passa as suas fotos em tela cheia, com transição suave, zoom lento ou deslizar. Começa sozinho depois de 5 minutos sem uso (configurável) e escurece à noite.
+Passa as suas fotos em tela cheia, com transição suave, zoom lento ou deslizar. Começa sozinho depois de 5 minutos sem uso (configurável) e escurece à noite. Não começa durante um vídeo nem com um pedido do Lume na tela.
 
 | ![Apresentação](docs/telas/65-quadro.png)<br>Apresentação | ![Fotos do quadro](docs/telas/66-quadro-galeria.png)<br>Fotos do quadro | ![Ajustes](docs/telas/68-quadro-ajustes.png)<br>Ajustes |
 | :---: | :---: | :---: |
@@ -114,7 +124,7 @@ Usa a biblioteca [tinytuya](https://github.com/jasonacox/tinytuya) (MIT), em `ov
 
 ## Lume
 
-O Lume é o assistente do raspOS. Ele mora na barra (o rostinho ao lado do logo) e roda num modelo de IA pequeno (Qwen3 0.6B) dentro do próprio Pi, sem nuvem.
+O Lume é o assistente do raspOS. Ele mora na barra (o rostinho ao lado do logo) e roda num modelo de IA pequeno (Qwen3 0.6B) dentro do próprio Pi, sem nuvem. Com outro app na frente, a resposta aparece num balão; tocar nele, ou no rostinho, traz a conversa de volta.
 
 | ![Comando sem volta pede confirmação](docs/telas/36-lume-confirmar.png)<br>Comando sem volta pede confirmação | ![Baixa fotos e arquivos](docs/telas/53-lume-foto.png)<br>Baixa fotos e arquivos | ![Avisa sozinho](docs/telas/37-lume-aviso.png)<br>Avisa sozinho |
 | :---: | :---: | :---: |
