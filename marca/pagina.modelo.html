@@ -76,7 +76,7 @@ nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:clamp(20px,3vw,40px)}na
 <p id="legenda" aria-live="polite">Toque na tela para experimentar</p></div></div></header>
 
 <section id="lume" class="pale"><div class="lado"><div><h2>Lume: um assistente que mora no sistema</h2>
-<p>O Lume fica na barra, ao lado do logo. Um toque no rosto dele abre a conversa por cima de qualquer app. Ele responde em português e roda comandos no terminal. Também lê a temperatura e o espaço dos discos, conta a previsão, acende as luzes da Casa e pesquisa na Wikipédia.</p>
+<p>O Lume fica na barra, ao lado do logo. Um toque no rosto dele abre a conversa. Ele responde em português e roda comandos no terminal. Também lê a temperatura e o espaço dos discos, conta a previsão, acende as luzes da Casa e pesquisa na Wikipédia.</p>
 <p>A inteligência roda no próprio Pi, sem nuvem. Quem quiser respostas em segundos pode ligar o Groq, com a própria chave. Ele também vigia o aparelho: avisa num balão quando algo acontece e corrige sozinho o que dá para corrigir.</p>
 <div class="caras"><figure><img src="overlay/usr/local/share/raspos/lume/normal.svg" alt="Lume tranquilo" width="64" height="64"><figcaption>tranquilo</figcaption></figure><figure><img src="overlay/usr/local/share/raspos/lume/pensando.svg" alt="Lume pensando" width="64" height="64"><figcaption>pensando</figcaption></figure><figure><img src="overlay/usr/local/share/raspos/lume/feliz.svg" alt="Lume feliz" width="64" height="64"><figcaption>feliz</figcaption></figure><figure><img src="overlay/usr/local/share/raspos/lume/preocupado.svg" alt="Lume preocupado" width="64" height="64"><figcaption>preocupado</figcaption></figure><figure><img src="overlay/usr/local/share/raspos/lume/dormindo.svg" alt="Lume dormindo" width="64" height="64"><figcaption>dormindo</figcaption></figure></div></div>
 <div class="pi"><div class="tela"><img src="docs/telas/35-lume.png" alt="Conversa com o Lume sobre temperatura, chuva, kernel e Santos Dumont" style="animation:none"></div></div></div>
@@ -162,7 +162,7 @@ nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:clamp(20px,3vw,40px)}na
 <section class="gal pale" id="todas"><div><h2>Todas as telas</h2><p>Versão {{VERSAO}}, capturada em um Raspberry Pi 3B+ real, em 480x320. Os nomes de rede, os IPs, a conversa, os emails, a cidade, os arquivos e as fotos são exemplos.</p></div><div id="telas"></div></section>
 <script>{
 const G=[["Início e janelas",[["01-inicio","Tela inicial"],["31-menu","Menu do raspOS, no logo"],["27-personalizar","Personalizar a tela inicial"],["28-adicionar","Trazer um ícone de volta"],["16-abertos","Apps abertos"],["19-teclado","Teclado virtual"]]],
-["Conexão, som e energia",[["03-wifi","Wi-Fi"],["04-wifi-senha","Senha do Wi-Fi"],["05-som","Som"],["06-energia","Desligar"]]],
+["Conexão, som e energia",[["03-wifi","Wi-Fi"],["04-wifi-senha","Senha do Wi-Fi"],["05-som","Volume, no ícone da barra"],["06-energia","Desligar"]]],
 ["Ajustes",[["07-ajustes","Ajustes"],["07b","Ajustes, rolado"],["08-atualizar","Atualizar o raspOS"],["32-atualizando","Atualizando, com progresso"],["33-memoria","Memória extra"],["21-calibrar","Calibrar toque"],["09-girar","Girar a tela"],["10-senha","Trocar senha"],["11-sobre","Sobre"]]],
 ["Lume",[["35-lume","Conversa com o Lume"],["36-lume-confirmar","Confirmação de um comando"],["37-lume-aviso","Aviso em balão"],["62-lume-avisos","Central de avisos"],["63-lume-aconteceu","O que aconteceu hoje"],["64-lume-emergencia","Falta de memória"],["53-lume-foto","Foto baixada pelo Lume"],["38-lume-ajustes","Ajustes do Lume"],["50-lume-inteligencia","Escolher a inteligência"],["52-lume-chave","Chave pelo celular"],["51-lume-modelos","Modelos do Groq"]]],
 ["Tempo",[["39-tempo","Tempo"],["40-tempo-local","Local da previsão"]]],
@@ -176,7 +176,7 @@ document.getElementById("telas").innerHTML=G.map(([g,l])=>`<h3>${g}</h3><div cla
 const X=[455,0,25,32,"inicio"],XL=[438,38,42,26,"inicio"],LOGO=[0,0,40,34,"menu"],LUME=[44,0,40,34,"lume"],CLIMA=[284,0,52,34,"tempo"];
 const T={
 inicio:{a:[LOGO,LUME,CLIMA,[30,44,68,88,"casa"],[146,44,68,88,"tempo"],[380,44,72,88,"email"],[30,141,68,88,"arquivos"],[146,238,72,82,"loja"]],l:"Tela inicial: toque num app, no logo ou no rostinho do Lume"},
-menu:{a:[[0,40,200,36,"inicio"],[0,200,200,36,"ajustes"],[200,34,280,286,"inicio"],[0,76,200,120,"inicio"],[0,250,200,40,"inicio"]],l:"O menu do logo: tela inicial, Wi-Fi, som, tarefas, ajustes e desligar"},
+menu:{a:[[0,40,200,36,"inicio"],[0,160,200,36,"ajustes"],[200,34,280,286,"inicio"],[0,76,200,84,"inicio"],[0,208,200,38,"inicio"]],l:"O menu do logo: tela inicial, Wi-Fi, tarefas, ajustes e desligar"},
 lume:{a:[XL,LOGO,LUME,[388,38,48,26,"lume-avisos"],[30,286,420,30,"lume-confirmar"],[430,286,50,30,"lume-confirmar"]],l:"O Lume responde sobre o Pi, o tempo e o mundo. Toque no campo para pedir algo"},
 "lume-avisos":{a:[XL,LOGO,LUME,[372,66,48,30,"lume"]],l:"Avisos: o que aconteceu no sistema e o que o Lume resolveu sozinho"},
 "lume-confirmar":{a:[XL,LOGO,[12,260,224,26,"lume"],[242,260,228,26,"lume-feito"]],l:"Você pediu: “Apague a pasta fotos-velhas”. Comandos sem volta pedem confirmação"},

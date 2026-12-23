@@ -84,6 +84,7 @@ progressbar.progresso progress { min-height: 14px; border-radius: 7px; border: n
 .painel-lume .acao { padding: 3px 8px; min-height: 18px; border-radius: 7px; }
 .barra .avatar-lume { min-width: 40px; }
 .balao-lume { background: #3a2d5c; color: #ffffff; }
+.balao-lume .volume { font-size: 17px; font-weight: bold; }
 .balao-lume button { background: none; border: none; box-shadow: none; padding: 0; min-width: 40px; min-height: 40px; color: #c9bfe6; }
 .lume-acao { font-family: monospace; font-size: 10px; color: #9fb3a6; background: #0c0f11; border-radius: 6px; padding: 2px 6px; }
 .barra .temp-barra { font-weight: bold; padding-left: 2px; }
@@ -113,10 +114,9 @@ APPS = [
     ("Calculadora", "accessories-calculator-symbolic", "cinza", ["galculator"]),
     ("RaspOStore", "system-software-install-symbolic", "azul", "loja"),
 ]
-# Apps do sistema: ficam no menu do logo (e Wi-Fi e Som também na barra), não na tela inicial
+# Apps do sistema: ficam no menu do logo (e o Wi-Fi também na barra), não na tela inicial
 SISTEMA = [
     ("Wi-Fi", "network-wireless-symbolic", "turquesa", "wifi"),
-    ("Som", "audio-volume-high-symbolic", "roxo", "som"),
     ("Tarefas", "applications-system-symbolic", "verde", ["lxtask"]),
     ("Ajustes", "preferences-system-symbolic", "cinza", "ajustes"),
     ("Desligar", "system-shutdown-symbolic", "vermelho", "energia"),
@@ -165,6 +165,8 @@ def icone_janela(w, lado):
     nome = NOMES.get((w.get_class_group_name() or "").lower()) or w.get_name()
     if nome in ICONES:
         return desenho(*ICONES[nome], lado)
+    if nome == "Lume":
+        return Gtk.Image.new_from_pixbuf(avatar("normal", lado))
     p = w.get_icon()
     img = Gtk.Image.new_from_pixbuf(p.scale_simple(lado, lado, GdkPixbuf.InterpType.BILINEAR) if p else None)
     img.set_size_request(lado, lado)
@@ -376,9 +378,9 @@ class Barra(Gtk.Window):
         self.rede = Gtk.Image()
         caixa.pack_start(com_classe(icone(self.rede, lambda: app.pagina("wifi"), "Wi-Fi"), "estreito"),
                          False, False, 0)
-        caixa.pack_start(com_classe(icone(Gtk.Image.new_from_icon_name("audio-volume-high-symbolic",
-                                                                       Gtk.IconSize.MENU),
-                                          lambda: app.pagina("som"), "Som"), "estreito"), False, False, 0)
+        self.som, self.volume = com_classe(icone(Gtk.Image.new_from_icon_name("audio-volume-high-symbolic", Gtk.IconSize.MENU),
+                                                 self.alternar_volume, "Volume"), "estreito"), None
+        caixa.pack_start(self.som, False, False, 0)
         self.relogio = com_classe(Gtk.Label(), "relogio")
         caixa.pack_start(self.relogio, False, False, 0)
         caixa.pack_start(icone("input-keyboard-symbolic", lambda: teclado("ToggleVisible"), "Teclado"),
@@ -430,9 +432,18 @@ class Barra(Gtk.Window):
         self.tempo.set_visible(n == 0)  # com um app aberto não cabe tudo na barra: o tempo cede o lugar até a pessoa ver
         self.carta.get_accessible().set_name(f"{n} email novo. {d.get('ultima', '')}" if n == 1 else f"{n} emails novos. {d.get('ultima', '')}")
 
+    # Som
+    def alternar_volume(self):
+        if self.volume:
+            return self.volume.destroy()
+        x, _y = self.som.translate_coordinates(self, self.som.get_allocated_width() // 2, 0)
+        self.volume = BalaoVolume(x)
+        self.volume.connect("destroy", lambda _w: setattr(self, "volume", None))
+
     # Lume
     def alternar_lume(self):
-        if self.painel:
+        """O rostinho traz o chat para a frente; se ele já estiver na frente, fecha."""
+        if self.painel and self.painel.is_active():
             self.painel.destroy()
         else:
             self.abrir_lume()
@@ -444,13 +455,14 @@ class Barra(Gtk.Window):
             self.painel = Lume()
             self.painel.connect("destroy", lambda _w: setattr(self, "painel", None))
         self.painel.show_all()
-        self.painel.present()
+        # Com a hora do servidor, o openbox também traz para a frente uma pergunta que chegou sozinha
+        self.painel.present_with_time(GdkX11.x11_get_server_time(self.painel.get_window()))
         if avisos:
             self.painel.avisos()
 
     def vigiar_lume(self):
-        """A cada 2 s: troca a expressão do avatar e abre o chat quando o Lume responde ou pede confirmação
-        e mostra os avisos num balão."""
+        """A cada 2 s: troca a expressão do avatar, abre o chat quando o Lume pede confirmação e mostra num balão
+        os avisos e a resposta que chegou com outro app na frente."""
         def mostrar(e):
             if e is not None:
                 novas = [m for m in e["mensagens"] if m["de"] == "lume"]
@@ -469,23 +481,27 @@ class Barra(Gtk.Window):
                     if self.painel:
                         self.painel.destroy()
                     abrir_arquivo(pedida)
-                elif not primeira and not self.painel and (pediu or novas):
-                    self.abrir_lume()
-                elif not primeira and not self.painel and avisos:  # com o chat aberto, o botão Avisos acende
-                    self.avisar_lume(avisos)
+                elif not primeira and not (self.painel and self.painel.is_active()):  # na frente, o próprio chat mostra
+                    if pediu:
+                        self.abrir_lume()
+                    elif novas:
+                        self.avisar_lume([{**m, "caso": "resposta", "tom": "boa"} for m in novas[-1:]], conversa=True)
+                    elif avisos:
+                        self.avisar_lume(avisos)
             self.rosto.set_from_pixbuf(avatar(expressao_lume(e), 30, bool(e and e.get("novos"))))
         em_segundo_plano(lambda: lume(f"/estado?desde={self.lume_visto or 0}", limite=3), mostrar)
         return True
 
-    def avisar_lume(self, novas):
-        """Aviso do Lume num balão pequeno, sem tomar a tela. Tocar nele abre a central de avisos."""
-        antes = self.balao.falas if self.balao else []
+    def avisar_lume(self, novas, conversa=False):
+        """Fala do Lume num balão pequeno, sem tomar a tela. Tocar nele abre a central de avisos ou a conversa."""
+        antes = self.balao.falas if self.balao and self.balao.conversa == conversa else []
         if self.balao:
             self.balao.destroy()
         falas = antes + novas
         ultimas = {m["caso"]: m["id"] for m in falas}  # o resultado toma o lugar do problema
         falas = [m for m in falas if m["id"] == ultimas[m["caso"]]]
-        self.balao = b = BalaoLume(falas[-3:], lambda: self.abrir_lume(avisos=True))
+        self.balao = b = BalaoLume(falas[-3:], lambda: self.abrir_lume(avisos=not conversa))
+        b.conversa = conversa
         b.connect("destroy", lambda _w: self.balao is b and setattr(self, "balao", None))
 
     def buscar_tempo(self):
@@ -526,9 +542,20 @@ class Barra(Gtk.Window):
                  else (lambda a=alvo: abrir(a)))
         menu.set_size_request(200, -1)
         menu.show_all()
-        menu.popup_at_widget(self.logo, Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST, None)
         teclado("Hide")
-        GLib.timeout_add(300, lambda: teclado("Hide") and False)  # o Onboard abre sozinho com o foco no menu
+        monitor, vezes = self.get_display().get_primary_monitor() or self.get_display().get_monitor(0), [0]
+
+        def mostrar():
+            """Com o teclado ainda na tela o menu abriria cortado: espera ele liberar o espaço."""
+            vezes[0] += 1
+            livre, tela = monitor.get_workarea(), monitor.get_geometry()
+            if livre.y + livre.height < tela.y + tela.height and vezes[0] < 20:
+                return True
+            menu.popup_at_widget(self.logo, Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST, None)
+            GLib.timeout_add(300, lambda: teclado("Hide") and False)  # o Onboard abre sozinho com o foco no menu
+            return False
+        if mostrar():
+            GLib.timeout_add(50, mostrar)
 
     def atualizar(self):
         self.relogio.set_text(time.strftime("%H:%M"))
@@ -674,27 +701,6 @@ class Wifi(Pagina):
                 self.limpar()
                 self.por(rotulo(r[1], *([] if r[0] else ["aviso"])), botao("Ver redes", self.procurar))
         em_segundo_plano(lambda: ctl("wifi-conecta", entrada=f"{nome}\n{senha}\n"), fim)
-
-
-class Som(Pagina):
-    def __init__(self):
-        super().__init__("Som")
-        controle = None
-        for nome in ("Master", "PCM", "HDMI", "Headphone"):
-            r = subprocess.run(["amixer", "-M", "sget", nome], capture_output=True, text=True)
-            if r.returncode == 0 and "%" in r.stdout:
-                controle = nome
-                atual = int(r.stdout.split("[")[1].split("%")[0])
-                break
-        if not controle:
-            self.por(rotulo("Nenhuma saída de som encontrada.", "aviso"))
-            return
-        escala = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5)
-        escala.set_value(atual)
-        escala.connect("value-changed", lambda e: abrir(
-            ["amixer", "-q", "-M", "sset", controle, f"{int(e.get_value())}%", "unmute"]))
-        self.por(rotulo("Volume", "titulo"), escala,
-                 botao("Testar", lambda: abrir(["speaker-test", "-t", "sine", "-f", "440", "-l", "1"])))
 
 
 class Energia(Pagina):
@@ -2452,14 +2458,117 @@ def dia_aviso(quando):
     return {0: "Hoje", 1: "Ontem"}.get((datetime.date.today() - d).days, f"{d:%d/%m/%Y}")
 
 
-class BalaoLume(Gtk.Window):
-    """Balão de fala que sai do rostinho do Lume na barra. Não recebe o foco: quem está digitando continua."""
+class Balao(Gtk.Window):
+    """Balão que sai de um ícone da barra. Não recebe o foco: quem está digitando continua."""
 
     PONTA, CANTO, X = 9, 12, 6
 
-    def __init__(self, falas, abrir):
+    def __init__(self, alvo):
         super().__init__(type=Gtk.WindowType.POPUP)
+        self.alvo = alvo  # centro do ícone na barra
         com_classe(self, "balao-lume")
+        self.connect("size-allocate", self.recortar)
+
+    def recortar(self, _w, a):
+        """Cantos redondos e a ponta para o ícone (sem compositor, a forma vem de linhas de 1 ponto)."""
+        r, topo, ponta = self.CANTO, self.PONTA, self.alvo - self.X
+        linhas = [cairo.RectangleInt(ponta - y, y, 2 * y + 1, 1) for y in range(topo)]
+        for y in range(a.height - topo):
+            d = max(r - y, r - (a.height - topo - 1 - y), 0)
+            recuo = r - int((r * r - d * d) ** 0.5) if d else 0
+            linhas.append(cairo.RectangleInt(recuo, topo + y, a.width - 2 * recuo, 1))
+        self.shape_combine_region(cairo.Region(linhas))
+
+
+class BalaoVolume(Balao):
+    """Volume do aparelho: − e +, de 5 em 5; segurar o dedo repete. Some sozinho depois de alguns segundos."""
+
+    LARGURA, FICA = 236, 5
+
+    def __init__(self, alvo):
+        super().__init__(alvo)
+        self.X = min(max(alvo - self.LARGURA // 2, 4), Gdk.Screen.get_default().get_width() - self.LARGURA - 4)
+        self.relogio = self.repete = 0
+        self.set_size_request(self.LARGURA, -1)
+        linha = Gtk.Box(spacing=4, margin_top=self.PONTA + 4, margin_bottom=4, margin_start=6, margin_end=6)
+        self.controle, self.valor = self.ler()
+        if self.controle:
+            self.texto = com_classe(Gtk.Label(), "volume")
+            self.menos, self.mais = self.botao("list-remove-symbolic", "Diminuir", -5), self.botao("list-add-symbolic", "Aumentar", 5)
+            linha.pack_start(self.menos, False, False, 0)
+            linha.pack_start(self.texto, True, True, 0)
+            linha.pack_start(self.mais, False, False, 0)
+            self.mostrar()
+        else:
+            linha.pack_start(Gtk.Label(label="Nenhuma saída de som encontrada.", wrap=True, margin=8), True, True, 0)
+        self.add(linha)
+        self.move(self.X, BARRA)
+        self.show_all()
+        self.esperar()
+        self.connect("destroy", lambda _w: [GLib.source_remove(r) for r in (self.relogio, self.repete) if r])
+
+    @staticmethod
+    def ler():
+        for nome in ("Master", "PCM", "HDMI", "Headphone"):
+            r = subprocess.run(["amixer", "-M", "sget", nome], capture_output=True, text=True)
+            if r.returncode == 0 and "%" in r.stdout:
+                return nome, 0 if "[off]" in r.stdout else int(r.stdout.split("%")[0].rsplit("[", 1)[1])
+        return None, 0
+
+    def botao(self, icone, nome, passo):
+        b = Gtk.Button(can_focus=False)
+        b.add(Gtk.Image.new_from_icon_name(icone, Gtk.IconSize.LARGE_TOOLBAR))
+        b.get_accessible().set_name(nome)
+        b.connect("button-press-event", lambda _b, e: e.type == Gdk.EventType.BUTTON_PRESS and self.apertar(passo))
+        b.connect("button-release-event", lambda *_a: self.soltar())
+        return b
+
+    def apertar(self, passo):
+        self.soltar()
+        self.mudar(passo)
+
+        def de_novo():
+            self.mudar(passo)
+            # No fim da escala para: o botão apagado pode não avisar que o dedo saiu
+            self.repete = GLib.timeout_add(150, de_novo) if 0 < self.valor < 100 else 0
+            return False
+        self.repete = GLib.timeout_add(500, de_novo)
+
+    def soltar(self):
+        if self.repete:
+            GLib.source_remove(self.repete)
+            self.repete = 0
+
+    def mudar(self, passo):
+        novo = min(100, max(0, (self.valor // 5 + (1 if passo > 0 else 0 if self.valor % 5 else -1)) * 5))
+        self.esperar()
+        if novo != self.valor:
+            self.valor = novo
+            subprocess.run(["amixer", "-q", "-M", "sset", self.controle, f"{novo}%", "unmute" if novo else "mute"], check=False)
+            self.mostrar()
+
+    def mostrar(self):
+        self.texto.set_text(f"Volume {self.valor}%" if self.valor else "Sem som")
+        self.menos.set_sensitive(self.valor > 0)
+        self.mais.set_sensitive(self.valor < 100)
+
+    def esperar(self):
+        """Cada toque recomeça a contagem para sumir."""
+        if self.relogio:
+            GLib.source_remove(self.relogio)
+
+        def sumir():
+            self.relogio = 0
+            self.destroy()
+            return False
+        self.relogio = GLib.timeout_add_seconds(self.FICA, sumir)
+
+
+class BalaoLume(Balao):
+    """Balão de fala do Lume, que sai do rostinho dele."""
+
+    def __init__(self, falas, abrir):
+        super().__init__(64)
         self.falas = falas
         problema = any(m.get("tom") != "boa" for m in falas)
         linha = Gtk.Box(spacing=8, margin_top=self.PONTA + 4, margin_bottom=4, margin_start=10)
@@ -2476,7 +2585,6 @@ class BalaoLume(Gtk.Window):
         toque.add(linha)
         toque.connect("button-release-event", lambda *_a: abrir())
         self.add(toque)
-        self.connect("size-allocate", self.recortar)
         self.move(self.X, BARRA)
         self.show_all()
         # Um problema espera a pessoa ver; uma boa notícia some sozinha
@@ -2488,19 +2596,9 @@ class BalaoLume(Gtk.Window):
         self.relogio = 0
         self.destroy()
 
-    def recortar(self, _w, a):
-        """Cantos redondos e a ponta para o rostinho (sem compositor, a forma vem de linhas de 1 ponto)."""
-        r, topo, ponta = self.CANTO, self.PONTA, 64 - self.X  # 64: centro do Lume na barra
-        linhas = [cairo.RectangleInt(ponta - y, y, 2 * y + 1, 1) for y in range(topo)]
-        for y in range(a.height - topo):
-            d = max(r - y, r - (a.height - topo - 1 - y), 0)
-            recuo = r - int((r * r - d * d) ** 0.5) if d else 0
-            linhas.append(cairo.RectangleInt(recuo, topo + y, a.width - 2 * recuo, 1))
-        self.shape_combine_region(cairo.Region(linhas))
-
 
 class Lume(Pagina):
-    """Chat flutuante do Lume, o cérebro do raspOS: abre por cima de qualquer app, pelo avatar da barra."""
+    """Chat do Lume, o cérebro do raspOS: abre pelo avatar da barra e se comporta como os outros apps."""
 
     TECLADO = 140  # altura do teclado da tela
 
@@ -2508,11 +2606,7 @@ class Lume(Pagina):
         super().__init__("Lume")
         self.viva, self.ultimo, self.pendente_id, self.estado = True, 0, None, {}
         self.set_role("lume-painel")
-        self.set_type_hint(Gdk.WindowTypeHint.UTILITY)
         self.set_decorated(False)
-        self.set_keep_above(True)
-        self.set_skip_taskbar_hint(True)
-        self.set_skip_pager_hint(True)
         com_classe(self, "painel-lume")
         self.caixa.set_spacing(3)
         self.caixa.set_property("margin", 4)
@@ -2944,7 +3038,7 @@ class Lume(Pagina):
             1200, lambda: (self.ajustes(), False)[1]))
 
 
-PAGINAS = {"tempo": Tempo, "casa": Casa, "icones": Icones, "loja": Loja, "atualizar": Atualizar, "wifi": Wifi, "som": Som, "senha": Senha, "ajustes": Ajustes, "energia": Energia}
+PAGINAS = {"tempo": Tempo, "casa": Casa, "icones": Icones, "loja": Loja, "atualizar": Atualizar, "wifi": Wifi, "senha": Senha, "ajustes": Ajustes, "energia": Energia}
 
 
 class App:

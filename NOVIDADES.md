@@ -1,5 +1,11 @@
 # Novidades
 
+## 1.14.0
+- Lume: a conversa se comporta como os outros apps. Outro app abre por cima dela, e ela aparece em Apps abertos. Um toque no rostinho traz a conversa de volta.
+- Lume: a resposta que chega enquanto você usa outro app aparece num balão. Só um pedido de confirmação abre a conversa sozinho.
+- Volume: o ícone de som da barra abre um balão com − e +, no lugar da tela inteira. Som saiu do menu do logo.
+- O menu do logo abre inteiro mesmo com o teclado na tela.
+
 ## 1.13.2
 - Emojis aparecem coloridos no Email, no Lume e no resto do sistema, no lugar de um quadrado com códigos.
 
