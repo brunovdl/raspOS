@@ -129,6 +129,7 @@ ICONES["Atualizar o raspOS"] = ICONES["Ajustes"]
 EMAIL = os.path.expanduser("~/.local/share/raspos-email")  # contas e aviso de mensagem nova
 EMAIL_A_CADA = 300
 INICIO = "/var/lib/raspos/inicio.json"  # ordem e ícones retirados da tela inicial
+COM_ANUNCIOS = "/var/lib/raspos/anuncios-liberados"  # existe quando o Chromium não deve bloquear anúncios (/etc/chromium.d/raspos)
 SEM_USO = "/var/lib/raspos/barra-sem-uso"  # existe quando o uso do sistema não deve aparecer na barra
 # Já estão na lista acima ou não fazem sentido no menu
 OCULTOS = {"chromium.desktop", "pcmanfm.desktop", "lxterminal.desktop", "org.xfce.mousepad.desktop",
@@ -825,6 +826,7 @@ class Ajustes(Pagina):
                  botao("Abrir a Casa ao ligar: " + ("não" if os.path.exists(SEM_CASA) else "sim"), self.casa),
                  botao("Personalizar a tela inicial", lambda: (self.destroy(), APP.editar(True))),
                  botao("Uso do sistema na barra: " + ("não" if os.path.exists(SEM_USO) else "sim"), self.uso),
+                 botao("Bloquear anúncios na Internet: " + ("não" if os.path.exists(COM_ANUNCIOS) else "sim"), self.anuncios),
                  botao("Memória extra", self.memoria),
                  botao("Trocar senha do sistema", self.senha),
                  botao("Sistema DietPi (avançado)",
@@ -861,6 +863,21 @@ class Ajustes(Pagina):
             open(SEM_USO, "w").close()
         APP.barra.atualizar_uso()
         self.menu()
+
+    def anuncios(self, mudar=False):
+        if mudar:
+            if os.path.exists(COM_ANUNCIOS):
+                os.remove(COM_ANUNCIOS)
+            else:
+                open(COM_ANUNCIOS, "w").close()
+        livre = os.path.exists(COM_ANUNCIOS)
+        self.limpar()
+        self.por(rotulo("O bloqueio de anúncios está " + ("desligado." if livre else "ligado."), "titulo"),
+                 rotulo("Com ele, os sites abrem mais rápido e gastam menos memória. "
+                        "Se um site não funcionar ou pedir para liberar os anúncios, desligue."),
+                 *([rotulo("Feche a Internet e abra de novo para valer.", "aviso")] if mudar else []),
+                 botao("Ligar o bloqueio" if livre else "Desligar o bloqueio", lambda: self.anuncios(True), "acao", "principal"),
+                 botao("Voltar", self.menu))
 
     def memoria(self, aviso=None):
         self.limpar()

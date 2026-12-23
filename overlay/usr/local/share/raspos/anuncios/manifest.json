@@ -1,0 +1,18 @@
+{
+ "manifest_version": 3,
+ "name": "Bloqueio de anúncios do raspOS",
+ "version": "1.0",
+ "description": "Deixa os sites mais leves no Raspberry Pi. Para desligar: Ajustes > Bloquear anúncios.",
+ "permissions": [
+  "declarativeNetRequest"
+ ],
+ "declarative_net_request": {
+  "rule_resources": [
+   {
+    "id": "anuncios",
+    "enabled": true,
+    "path": "regras.json"
+   }
+  ]
+ }
+}

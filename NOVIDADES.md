@@ -1,5 +1,9 @@
 # Novidades
 
+## 1.16.0
+- Internet: bloqueio de anúncios e rastreadores. Sites pesados terminam de abrir mais rápido, gastam menos memória e rolam melhor.
+- Se um site não funcionar ou pedir para liberar os anúncios, desligue em Ajustes > Bloquear anúncios na Internet. Vale depois de fechar e abrir a Internet.
+
 ## 1.15.1
 - Casa: cada rotina tem uma lixeira na lista. Um toque pergunta se é para apagar, e só o segundo apaga. Antes, o botão Apagar ficava escondido no fim da edição.
 

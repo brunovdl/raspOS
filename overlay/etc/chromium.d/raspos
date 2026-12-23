@@ -1,2 +1,10 @@
 # Ajustes para tela 480x320, toque e 1 GB de RAM (sem GPU nas telas SPI)
 export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --touch-events=enabled --enable-low-end-device-mode --process-per-site --disable-gpu --force-device-scale-factor=0.8 --no-first-run --disable-smooth-scrolling --wm-window-animations-disabled --animation-duration-scale=0 --disable-features=Translate,TranslateUI --password-store=basic"
+
+# Bloqueio de anuncios (Ajustes > Bloquear anuncios). O Chromium grava o indice das regras na pasta da
+# extensao, por isso usa uma copia do usuario. A ultima --load-extension vale: repete as do sistema
+raspos_ext="$HOME/.local/share/raspos-anuncios"
+if [ ! -e /var/lib/raspos/anuncios-liberados ] && mkdir -p "$raspos_ext" 2> /dev/null &&
+	cp -up /usr/local/share/raspos/anuncios/*.json "$raspos_ext/" 2> /dev/null; then
+	export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --load-extension=$(ls -d /usr/share/chromium/extensions/* 2> /dev/null | tr '\n' ',')$raspos_ext"
+fi

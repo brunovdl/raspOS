@@ -176,6 +176,12 @@ No Windows, na pasta deste repositório:
 
 A tela do Pi abre no navegador, com mouse e teclado. Na primeira vez ele pergunta o IP; para trocar, `.\tela 192.168.0.10`. A imagem passa por um túnel SSH (usa a chave `~/.ssh/raspos`, se existir, ou pede a senha do root) e nenhuma porta nova fica aberta na rede.
 
+## Bloqueio de anúncios
+A Internet (Chromium) bloqueia anúncios e rastreadores, que são o que mais pesa nos sites. No Pi 3B+, a página inicial de um portal de notícias passou de não terminar em 45 segundos para abrir em 11 a 19, e a rolagem foi de 5 para mais de 30 quadros por segundo.
+
+- Se um site não funcionar ou pedir para liberar os anúncios, desligue em **Ajustes > Bloquear anúncios na Internet**, feche a Internet e abra de novo.
+- A lista é curta, com os endereços mais comuns, e não cobre tudo: os anúncios dentro dos vídeos do YouTube, por exemplo, continuam. Ela fica em `/usr/local/share/raspos/anuncios/regras.json` e muda junto com as versões do raspOS.
+
 ## Memória extra
 **Ajustes > Memória extra** cria um arquivo de troca de 512 MB ou 1 GB em `/var/swap-raspos`, usado só depois da memória comprimida (zram). Por SSH: `sudo raspos-ctl memoria 512` (ou `0` para desligar).
 
