@@ -1,5 +1,8 @@
 # Novidades
 
+## 1.15.1
+- Casa: cada rotina tem uma lixeira na lista. Um toque pergunta se é para apagar, e só o segundo apaga. Antes, o botão Apagar ficava escondido no fim da edição.
+
 ## 1.15.0
 - Quadro: novo app que passa as suas fotos em tela cheia, com transição suave, zoom lento ou deslizar, e a hora e a temperatura no canto.
 - Quadro: começa sozinho depois de 5 minutos sem uso, tempo que você escolhe nos ajustes. Não começa durante um vídeo nem com um pedido do Lume na tela. À noite, a tela fica escura.

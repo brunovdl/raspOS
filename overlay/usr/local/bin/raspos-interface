@@ -1538,6 +1538,7 @@ class Casa(Pagina):
         self.caixa.set_spacing(6)
         self.estado, self.aberto, self.ultima = None, None, {}
         self.tela, self.painel_tv, self.repetindo = "grade", None, 0
+        self.apagando = None  # rotina com a pergunta de apagar na lista
         self.vivo, self.configurando = True, False
         self.connect("destroy", lambda _w: (setattr(self, "vivo", False), self.parar_repeticao(),
                                                 teclado("Hide")))
@@ -1904,6 +1905,10 @@ class Casa(Pagina):
 
     # Rotinas
     def rotinas(self):
+        # Redesenhar a própria lista mantém a rolagem e a pergunta de apagar; chegar de outra tela, não
+        rolar = self.rolagem.get_vadjustment().get_value() if self.tela == "rotinas" else 0
+        if self.tela != "rotinas":
+            self.apagando = None
         self.aberto = None
         self.ir("rotinas")
         teclado("Hide")
@@ -1914,6 +1919,17 @@ class Casa(Pagina):
                             "Por exemplo: todos os dias, 00:00, desligar tudo."))
         for r in lista:
             linha = Gtk.Box(spacing=6)
+            self.caixa.pack_start(linha, False, False, 0)
+            if r["id"] == self.apagando:
+                # O "Não" fica onde estava a lixeira: um toque duplo sem querer não apaga
+                pergunta = Gtk.Label(label=f"Apagar “{r['nome']}”?", xalign=0, ellipsize=Pango.EllipsizeMode.END)
+                linha.pack_start(pergunta, True, True, 10)
+                for texto, acao, classes in (("Apagar", lambda r=r: self.apagar_rotina(r), ["perigo"]),
+                                             ("Não", lambda: self.perguntar_apagar(None), [])):
+                    b = self.curto(texto, acao, *classes)
+                    b.set_size_request(84, 48)
+                    linha.pack_start(b, False, False, 0)
+                continue
             b = com_classe(Gtk.Button(can_focus=False), "linha")
             c = Gtk.Box(spacing=12)
             c.pack_start(com_classe(Gtk.Label(label=r["hora"]), "hora-rotina", *([] if r["ativa"] else ["fraco"])),
@@ -1931,8 +1947,31 @@ class Casa(Pagina):
                                *(["vent-ligado"] if r["ativa"] else []))
             ativa.set_size_request(84, -1)
             linha.pack_start(ativa, False, False, 0)
-            self.caixa.pack_start(linha, False, False, 0)
+            lixeira = com_classe(Gtk.Button(can_focus=False), "acao", "curto")
+            lixeira.add(Gtk.Image.new_from_icon_name("user-trash-symbolic", Gtk.IconSize.LARGE_TOOLBAR))
+            lixeira.get_accessible().set_name(f"Apagar {r['nome']}")
+            lixeira.set_size_request(46, -1)
+            lixeira.connect("clicked", lambda _b, r=r: self.perguntar_apagar(r["id"]))
+            linha.pack_start(lixeira, False, False, 0)
         self.show_all()
+        if rolar:
+            GLib.timeout_add(80, lambda: (self.tela == "rotinas" and self.rolagem.get_vadjustment().set_value(rolar), False)[1])
+
+    def perguntar_apagar(self, i):
+        self.apagando = i
+        self.rotinas()
+
+    def apagar_rotina(self, r):
+        def fim(x):
+            if not self.vivo:
+                return
+            if x and x.get("ok"):
+                self.estado["rotinas"] = [y for y in self.estado.get("rotinas", []) if y["id"] != r["id"]]
+            self.apagando = None
+            if self.tela in ("rotinas", "editor"):
+                self.rotinas()
+            self.respondeu(x)
+        self.pedir_rotina({"apagar": r["id"]}, fim)
 
     def pedir_rotina(self, pedido, depois=None):
         em_segundo_plano(lambda: casa("/rotinas", pedido, limite=60), depois or self.respondeu)
@@ -2054,7 +2093,7 @@ class Casa(Pagina):
                 if apaga.rotulo.get_text() == "Apagar":
                     apaga.rotulo.set_text("Toque de novo para apagar")
                     return
-                self.pedir_rotina({"apagar": r["id"]}, lambda x: self.vivo and self.rotinas())
+                self.apagar_rotina(r)
             pe.pack_start(self.curto("Guardar e testar agora", lambda: guardar(testar)), True, True, 0)
             apaga = self.curto("Apagar", apagar, "perigo")
             pe.pack_start(apaga, True, True, 0)

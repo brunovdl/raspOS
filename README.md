@@ -115,7 +115,7 @@ Controla interruptores Smart Life (Tuya) pela rede local. O serviço `raspos-cas
 
 - Ligar a conta: abra a Casa, ou rode `sudo raspos-casa conectar` com o Access ID e o Access Secret de um projeto Cloud em [iot.tuya.com](https://iot.tuya.com) vinculado ao app Smart Life.
 - TV Samsung (2016 em diante): com a TV ligada, toque em **Conectar a TV > Procurar a TV** e escolha **Permitir** na tela dela. Ligar pela rede depende do modelo e pode pedir um ajuste na TV.
-- Rotinas: rodam mesmo com a tela da Casa fechada. Se um aparelho estiver sem conexão, o Pi tenta de novo por 2 minutos. O Lume conta o que cada uma fez.
+- Rotinas: rodam mesmo com a tela da Casa fechada. Toque numa rotina para editar, em **Ativa** para pausar ou na lixeira para apagar. Se um aparelho estiver sem conexão, o Pi tenta de novo por 2 minutos. O Lume conta o que cada uma fez.
 - Pelo terminal: `raspos-casa estado`, `raspos-casa luz sala sim`, `raspos-casa ventilador sala 2`, `raspos-casa desligar-tudo`, `raspos-casa desligar-luzes`, `raspos-casa desligar-ventiladores`, `raspos-casa tv sim`, `raspos-casa rotinas`.
 - Nomes e cômodos ficam em `/var/lib/raspos/casa/casa.json` e podem ser editados à mão.
 - Com o app Smart Life aberto, o celular pode ocupar a conexão local de um interruptor. O Pi tenta de novo sozinho.
