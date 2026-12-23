@@ -1,0 +1,17 @@
+[Unit]
+Description=Guarda do raspOS: destrava o Pi quando falta memoria
+After=local-fs.target
+
+[Service]
+# Separada do Lume e com a memoria presa: um programa comum trava junto com o resto
+ExecStart=/usr/bin/python3 -S /usr/local/sbin/raspos-guarda servico
+Restart=always
+RestartSec=5
+Nice=-15
+IOSchedulingClass=realtime
+IOSchedulingPriority=2
+OOMScoreAdjust=-1000
+LimitMEMLOCK=infinity
+
+[Install]
+WantedBy=multi-user.target

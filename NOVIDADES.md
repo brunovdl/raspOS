@@ -1,5 +1,16 @@
 # Novidades
 
+## 1.13.0
+- Casa: três botões para a casa toda: Desligar luzes, Desligar ventiladores e Desligar tudo. Só os aparelhos ligados recebem o comando.
+- Casa: controle da TV Samsung (2016 em diante) pela rede: ligar, desligar, volume, canais, setas, fonte e atalhos de apps.
+- Casa: rotinas. Escolha o horário, os dias e o que cada aparelho faz, com exceções por cômodo. Elas rodam mesmo com a tela da Casa fechada.
+- Lume: conta num balão pequeno, ao lado do rostinho na barra, o que acontece no sistema, sem tomar a tela: rotinas, instalações, versão nova, internet, pendrive, SSD, calor, energia fraca, falta de memória, sobrecarga, serviços com erro e aparelhos da casa sem conexão.
+- Lume: central de Avisos, com tudo o que ele contou e o que fez a respeito. Um ponto no rostinho mostra que há aviso não lido.
+- Lume: corrige problemas sozinho. Reinicia serviços que pararam, limpa cache e registros antigos, reconecta o Wi-Fi e encerra processos sem dono. Se não bastar, investiga com a IA de fora, quando houver. Para qualquer outra ação, pergunta na tela. Dá para desligar nos ajustes dele.
+- Lume: se o Pi estiver travando por falta de memória, ele pausa o app mais pesado e pergunta se pode fechá-lo. Sem resposta em 1 minuto, fecha e avisa. O que não foi salvo nesse app se perde.
+- Lume: pergunte “o que aconteceu?” ou “por que ficou lento?” e ele consulta os avisos, o diário e os registros do sistema. Esses avisos não entram na conversa.
+- Um comando dado a um aparelho sem conexão não dispara mais tarde, quando a rede volta.
+
 ## 1.12.0
 - Email: app novo, feito para o raspOS. Lê, responde, encaminha, busca, arquiva e exclui, com anexos, rascunhos e várias contas em uma Entrada só.
 - Conecta com Gmail, Yahoo, iCloud e outros provedores com IMAP. O Outlook e o Hotmail chegam em uma próxima versão.

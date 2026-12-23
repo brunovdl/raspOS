@@ -1,5 +1,6 @@
 #!/usr/bin/python3
 """Interface do raspOS: barra superior, tela inicial e ajustes para telas pequenas de toque."""
+import datetime
 import json
 import math
 import os
@@ -12,6 +13,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import cairo
 import gi
 
 gi.require_version("Gtk", "3.0")
@@ -54,9 +56,13 @@ window.barra { background: #0c0f11; color: #edeff1; }
 .nome-comodo { border: none; background: none; box-shadow: none; padding: 0 2px; min-height: 22px; margin-right: 0; color: #edeff1; }
 .casa-botao { background: #35414a; color: #edeff1; border: none; box-shadow: none; border-radius: 10px; padding: 2px; }
 .casa-botao:active { background: #4a5661; }
+.casa-botao:disabled { color: #6b7780; background: #222a30; }
 .luz-acesa { background: #e0a526; color: #2a1d00; } .luz-acesa:active { background: #c48e1c; }
 .vent-ligado { background: #1b7f88; color: #ffffff; } .vent-ligado:active { background: #166a72; }
 .escolhido-cinza { background: #5d6b76; }
+.acao.curto { padding: 3px 6px; min-height: 28px; font-size: 13px; }
+.casa-desliga { background: #b83a3a; color: #ffffff; } .casa-desliga:active { background: #972e2e; }
+.hora-rotina, .acao.curto.hora-rotina { font-size: 22px; font-weight: bold; }
 progressbar.progresso trough { min-height: 14px; border-radius: 7px; background: #222a30; border: none; }
 progressbar.progresso progress { min-height: 14px; border-radius: 7px; border: none;
   background-image: linear-gradient(90deg, #2f6fce, #5fa0ff, #2f6fce); background-size: 60px 14px;
@@ -77,6 +83,8 @@ progressbar.progresso progress { min-height: 14px; border-radius: 7px; border: n
 .painel-lume .campo-lume { min-height: 20px; padding: 0 6px; }
 .painel-lume .acao { padding: 3px 8px; min-height: 18px; border-radius: 7px; }
 .barra .avatar-lume { min-width: 40px; }
+.balao-lume { background: #3a2d5c; color: #ffffff; }
+.balao-lume button { background: none; border: none; box-shadow: none; padding: 0; min-width: 40px; min-height: 40px; color: #c9bfe6; }
 .lume-acao { font-family: monospace; font-size: 10px; color: #9fb3a6; background: #0c0f11; border-radius: 6px; padding: 2px 6px; }
 .barra .temp-barra { font-weight: bold; padding-left: 2px; }
 .linha, .acao { background: #222a30; color: #edeff1; border: none; box-shadow: none; border-radius: 10px; padding: 8px 12px; min-height: 30px; }
@@ -84,6 +92,7 @@ progressbar.progresso progress { min-height: 14px; border-radius: 7px; border: n
 .principal { background: #2f6fce; }
 .perigo { background: #b83a3a; }
 .ativo { background: #23584a; }
+.acao.vent-ligado { background: #1b7f88; }
 .aviso { color: #ffcf70; }
 .fraco { color: #a9b4bc; }
 entry { min-height: 36px; background: #0c0f11; color: #edeff1; border: 1px solid #4a5661; border-radius: 8px; }
@@ -330,7 +339,7 @@ class Barra(Gtk.Window):
         self.rosto = Gtk.Image.new_from_pixbuf(avatar("normal", 30))
         self.lume_botao = com_classe(icone(self.rosto, self.alternar_lume, "Lume"), "avatar-lume")
         caixa.pack_start(self.lume_botao, False, False, 0)
-        self.painel, self.lume_visto = None, None
+        self.painel, self.lume_visto, self.balao, self.balao_visto = None, None, None, 0
         self.quantas = Gtk.Label()
         conteudo = Gtk.Box(spacing=2, halign=Gtk.Align.CENTER)
         conteudo.pack_start(Gtk.Image.new_from_icon_name("view-paged-symbolic", Gtk.IconSize.LARGE_TOOLBAR),
@@ -428,20 +437,27 @@ class Barra(Gtk.Window):
         else:
             self.abrir_lume()
 
-    def abrir_lume(self):
+    def abrir_lume(self, avisos=False):
+        if self.balao:
+            self.balao.destroy()
         if not self.painel:
             self.painel = Lume()
             self.painel.connect("destroy", lambda _w: setattr(self, "painel", None))
         self.painel.show_all()
         self.painel.present()
+        if avisos:
+            self.painel.avisos()
 
     def vigiar_lume(self):
-        """A cada 2 s: troca a expressão do avatar e abre o chat quando o Lume fala ou pede confirmação."""
+        """A cada 2 s: troca a expressão do avatar e abre o chat quando o Lume responde ou pede confirmação
+        e mostra os avisos num balão."""
         def mostrar(e):
             if e is not None:
                 novas = [m for m in e["mensagens"] if m["de"] == "lume"]
-                if novas:
-                    self.lume_ultima = novas[-1]
+                avisos = [b for b in e.get("baloes", []) if b["id"] > self.balao_visto]
+                self.balao_visto = max([b["id"] for b in avisos] + [self.balao_visto])
+                if novas or avisos:
+                    self.lume_ultima = max(novas[-1:] + avisos[-1:], key=lambda m: m["quando"])
                 e["todas"] = [self.lume_ultima] if getattr(self, "lume_ultima", None) else []
                 primeira = self.lume_visto is None
                 self.lume_visto = max([m["id"] for m in e["mensagens"]] + [self.lume_visto or 0])
@@ -453,11 +469,24 @@ class Barra(Gtk.Window):
                     if self.painel:
                         self.painel.destroy()
                     abrir_arquivo(pedida)
-                elif not primeira and (novas or pediu) and not self.painel:
+                elif not primeira and not self.painel and (pediu or novas):
                     self.abrir_lume()
-            self.rosto.set_from_pixbuf(avatar(expressao_lume(e), 30))
+                elif not primeira and not self.painel and avisos:  # com o chat aberto, o botão Avisos acende
+                    self.avisar_lume(avisos)
+            self.rosto.set_from_pixbuf(avatar(expressao_lume(e), 30, bool(e and e.get("novos"))))
         em_segundo_plano(lambda: lume(f"/estado?desde={self.lume_visto or 0}", limite=3), mostrar)
         return True
+
+    def avisar_lume(self, novas):
+        """Aviso do Lume num balão pequeno, sem tomar a tela. Tocar nele abre a central de avisos."""
+        antes = self.balao.falas if self.balao else []
+        if self.balao:
+            self.balao.destroy()
+        falas = antes + novas
+        ultimas = {m["caso"]: m["id"] for m in falas}  # o resultado toma o lugar do problema
+        falas = [m for m in falas if m["id"] == ultimas[m["caso"]]]
+        self.balao = b = BalaoLume(falas[-3:], lambda: self.abrir_lume(avisos=True))
+        b.connect("destroy", lambda _w: self.balao is b and setattr(self, "balao", None))
 
     def buscar_tempo(self):
         def pegar():
@@ -1390,7 +1419,7 @@ def icone_casa(nome, lado):
 
 
 class Casa(Pagina):
-    """Luzes e ventiladores da casa, pela rede local (serviço raspos-casa)."""
+    """Luzes, ventiladores, TV e rotinas da casa, pela rede local (serviço raspos-casa)."""
 
     def __init__(self):
         super().__init__("Casa")
@@ -1400,8 +1429,10 @@ class Casa(Pagina):
         self.caixa.set_margin_bottom(6)
         self.caixa.set_spacing(6)
         self.estado, self.aberto, self.ultima = None, None, {}
+        self.tela, self.painel_tv, self.repetindo = "grade", None, 0
         self.vivo, self.configurando = True, False
-        self.connect("destroy", lambda _w: (setattr(self, "vivo", False), teclado("Hide")))
+        self.connect("destroy", lambda _w: (setattr(self, "vivo", False), self.parar_repeticao(),
+                                                teclado("Hide")))
         self.por(rotulo("Procurando a casa…", "fraco"))
         threading.Thread(target=self.acompanhar, daemon=True).start()
 
@@ -1431,37 +1462,94 @@ class Casa(Pagina):
             return
         if not e["configurada"]:
             self.conectar()
+        elif self.tela == "tv" and e.get("tv"):
+            self.atualizar_tv()
+        elif self.tela == "rotinas":
+            self.rotinas()
+        elif self.tela in ("editor", "procurar"):
+            return  # a pessoa está preenchendo: não redesenha
         elif self.aberto and any(c["id"] == self.aberto for c in e["comodos"]):
             self.detalhe(self.aberto)
         else:
             self.grade()
 
     def enviar(self, pedido):
-        em_segundo_plano(lambda: casa("/comando", pedido), self.respondeu)
+        em_segundo_plano(lambda: casa("/comando", pedido, limite=45), self.respondeu)
 
     def respondeu(self, r):
-        if not r or not r.get("ok"):
-            APP.barra.titulo.set_text((r or {}).get("texto", "A Casa não respondeu"))
+        if not self.vivo or r and r.get("ok"):
+            return
+        texto = (r or {}).get("texto", "A Casa não respondeu")
+        APP.barra.titulo.set_text(texto)
+        if self.tela in ("grade", "rotinas"):
+            self.recado(texto)
+
+    def recado(self, texto):
+        """Aviso no pé da tela por alguns segundos."""
+        r = rotulo(texto, "aviso", "pequeno")
+        self.caixa.pack_end(r, False, False, 0)
+        r.show()
+        r.connect("destroy", lambda _w: setattr(r, "fora", True))
+        GLib.timeout_add_seconds(6, lambda: (getattr(r, "fora", False) or r.destroy(), False)[1])
+
+    def ir(self, tela):
+        """Limpa a página e marca qual tela está aberta."""
+        self.parar_repeticao()
+        self.tela, self.painel_tv = tela, None
+        self.limpar()
+        self.rolagem.set_kinetic_scrolling(False)  # corta a rolagem que ainda desliza da tela anterior
+        self.rolagem.set_kinetic_scrolling(True)
+        self.rolagem.get_vadjustment().set_value(0)
+
+    def cabecalho(self, titulo, voltar, *extras):
+        """Seta de voltar, título (texto ou campo) e botões à direita."""
+        topo = Gtk.Box(spacing=8)
+        b = com_classe(Gtk.Button(can_focus=False), "acao", "curto")
+        b.set_size_request(46, -1)
+        b.add(Gtk.Image.new_from_icon_name("go-previous-symbolic", Gtk.IconSize.LARGE_TOOLBAR))
+        b.connect("clicked", lambda _b: voltar())
+        topo.pack_start(b, False, False, 0)
+        topo.pack_start(rotulo(titulo, "titulo") if isinstance(titulo, str) else titulo, True, True, 0)
+        for x in extras:
+            topo.pack_start(x, False, False, 0)
+        self.caixa.pack_start(topo, False, False, 0)
+
+    def curto(self, texto, acao, *classes, icone=None):
+        b = com_classe(Gtk.Button(can_focus=False), "acao", "curto", *classes)
+        c = Gtk.Box(spacing=6, halign=Gtk.Align.CENTER)
+        if icone:
+            c.pack_start(icone_casa(icone, 16), False, False, 0)
+        b.rotulo = Gtk.Label(label=texto, ellipsize=Pango.EllipsizeMode.END)
+        c.pack_start(b.rotulo, False, False, 0)
+        b.add(c)
+        b.connect("clicked", lambda _b: acao())
+        return b
 
     # Tela principal: todos os cômodos
     def grade(self):
         self.aberto = None
+        self.tela, self.painel_tv = "grade", None
         self.limpar()
-        comodos = self.estado["comodos"]
-        luzes = sum(1 for c in comodos if c.get("luz", {}).get("ligada"))
-        vents = sum(1 for c in comodos if c.get("ventilador", {}).get("ligado"))
-        topo = Gtk.Box(spacing=8)
-        topo.pack_start(rotulo(f"{luzes} {'luz acesa' if luzes == 1 else 'luzes acesas'} · "
-                               f"{vents} {'ventilador ligado' if vents == 1 else 'ventiladores ligados'}",
-                               "fraco", "pequeno"), True, True, 4)
-        topo.pack_start(botao("Desligar tudo", lambda: self.enviar({"tudo": False}), "acao", "perigo"),
-                        False, False, 0)
+        comodos, tv = self.estado["comodos"], self.estado.get("tv")
+        topo = Gtk.Box(spacing=6, homogeneous=True)
+        topo.pack_start(self.curto("Desligar luzes", lambda: self.enviar({"luzes": False})), True, True, 0)
+        topo.pack_start(self.curto("Desligar ventiladores", lambda: self.enviar({"ventiladores": 0}), "pequeno"),
+                        True, True, 0)
+        topo.pack_start(self.curto("Desligar tudo", lambda: self.enviar({"tudo": False}), "perigo"), True, True, 0)
+        ativas = sum(1 for r in self.estado.get("rotinas", []) if r["ativa"])
+        pe = Gtk.Box(spacing=6, homogeneous=True)
+        pe.pack_start(self.curto("TV · " + ("ligada" if tv["ligada"] else "desligada") if tv else "Conectar a TV",
+                                 self.abrir_tv, *(["principal"] if tv and tv["ligada"] else []),
+                                 icone="video-display-symbolic"), True, True, 0)
+        pe.pack_start(self.curto("Rotinas" + (f" · {ativas} ativa{'s' if ativas > 1 else ''}" if ativas else ""),
+                                 self.rotinas, icone="alarm-symbolic"), True, True, 0)
         grade = Gtk.Grid(column_homogeneous=True, row_homogeneous=True, column_spacing=6, row_spacing=6,
                          vexpand=True)
         for n, c in enumerate(comodos):
             grade.attach(self.cartao(c), n % 2, n // 2, 1, 1)
         self.caixa.pack_start(topo, False, False, 0)
         self.caixa.pack_start(grade, True, True, 0)
+        self.caixa.pack_start(pe, False, False, 0)
         self.show_all()
 
     def cartao(self, c):
@@ -1515,6 +1603,7 @@ class Casa(Pagina):
     def detalhe(self, i):
         c = next(c for c in self.estado["comodos"] if c["id"] == i)
         self.aberto = i
+        self.tela = "comodo"
         self.limpar()
         topo = Gtk.Box(spacing=8)
         voltar = com_classe(Gtk.Button(can_focus=False), "acao")
@@ -1552,6 +1641,400 @@ class Casa(Pagina):
         if n:
             self.ultima[c["id"]] = n
         self.enviar({"comodo": c["id"], "ventilador": n})
+
+    # TV Samsung
+    def abrir_tv(self):
+        if self.estado.get("tv"):
+            self.tela_tv()
+        else:
+            self.procurar_tv()
+
+    def pedir_tv(self, **pedido):
+        def fim(r):
+            if self.vivo and self.painel_tv and not (r and r.get("ok")):
+                self.painel_tv["aviso"].set_text((r or {}).get("texto", "A Casa não respondeu"))
+        em_segundo_plano(lambda: casa("/tv", pedido, limite=20), fim)
+
+    def tecla(self, nome):
+        self.painel_tv["aviso"].set_text("")
+        self.pedir_tv(acao="tecla", tecla=nome)
+
+    def tela_tv(self, numeros=False):
+        self.aberto = None
+        self.ir("tv")
+        som = com_classe(Gtk.Label(xalign=1), "pequeno")
+        energia = self.curto("", self.energia_tv, icone="system-shutdown-symbolic")
+        self.cabecalho(self.estado["tv"]["nome"], self.grade, som, energia)
+
+        def b(texto, tecla, icone=None, *classes):
+            x = com_classe(Gtk.Button(can_focus=False), "casa-botao", *classes)
+            c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, valign=Gtk.Align.CENTER)
+            if icone:
+                c.pack_start(icone_casa(icone, 20), False, False, 0)
+                x.get_accessible().set_name(texto or tecla)
+            if texto:
+                c.pack_start(com_classe(Gtk.Label(label=texto), "pequeno"), False, False, 0)
+            x.add(c)
+            x.connect("clicked", lambda _b: tecla() if callable(tecla) else self.tecla(tecla))
+            return x
+
+        g = Gtk.Grid(column_homogeneous=True, row_homogeneous=True, column_spacing=6, row_spacing=6, vexpand=True)
+        lados = [(0, 0, b("Volume +", "KEY_VOLUP", "audio-volume-high-symbolic")),
+                 (0, 1, b("Mudo", "KEY_MUTE", "audio-volume-muted-symbolic")),
+                 (0, 2, b("Volume −", "KEY_VOLDOWN", "audio-volume-low-symbolic")),
+                 (4, 0, b("Canal +", "KEY_CHUP", "go-up-symbolic")),
+                 (4, 1, b("Setas" if numeros else "Números", lambda: self.tela_tv(not numeros))),
+                 (4, 2, b("Canal −", "KEY_CHDOWN", "go-down-symbolic"))]
+        if numeros:
+            meio = [((n - 1) % 3 + 1, (n - 1) // 3, b(str(n), f"KEY_{n}")) for n in range(1, 10)]
+        else:
+            meio = [(1, 0, b("Voltar", "KEY_RETURN")), (2, 0, b("", "KEY_UP", "go-up-symbolic")),
+                    (3, 0, b("Início", "KEY_HOME", "go-home-symbolic")),
+                    (1, 1, b("", "KEY_LEFT", "go-previous-symbolic")), (2, 1, b("OK", "KEY_ENTER", None, "principal")),
+                    (3, 1, b("", "KEY_RIGHT", "go-next-symbolic")),
+                    (1, 2, b("Fonte", "KEY_SOURCE")), (2, 2, b("", "KEY_DOWN", "go-down-symbolic")),
+                    (3, 2, b("Pausar", "KEY_PAUSE", "media-playback-pause-symbolic"))]
+        for x, y, w in lados + meio:
+            g.attach(w, x, y, 1, 1)
+        self.caixa.pack_start(g, True, True, 0)
+        pe = Gtk.Box(spacing=6, homogeneous=True)
+        if numeros:
+            pe.pack_start(self.curto("0", lambda: self.tecla("KEY_0")), True, True, 0)
+            pe.pack_start(self.curto("OK", lambda: self.tecla("KEY_ENTER"), "principal"), True, True, 0)
+            pe.pack_start(self.curto("Esquecer a TV", self.esquecer_tv), True, True, 0)
+        else:
+            for nome, i in (("Netflix", "netflix"), ("YouTube", "youtube"), ("Prime Video", "prime")):
+                pe.pack_start(self.curto(nome, lambda i=i: self.pedir_tv(acao="app", app=i)), True, True, 0)
+        self.caixa.pack_start(pe, False, False, 0)
+        aviso = rotulo("", "aviso", "pequeno")
+        self.painel_tv = {"som": som, "energia": energia, "aviso": aviso, "partes": (g, pe), "ligando": False}
+        self.caixa.pack_start(aviso, False, False, 0)
+        self.show_all()
+        self.atualizar_tv()
+
+    def atualizar_tv(self):
+        p, tv = self.painel_tv, self.estado["tv"]
+        p["som"].set_text("" if not tv["ligada"] or tv["volume"] is None else
+                          "Sem som" if tv["mudo"] else f"Volume {tv['volume']}")
+        p["energia"].rotulo.set_text("Ligando…" if p["ligando"] else "Desligar" if tv["ligada"] else "Ligar")
+        p["energia"].set_sensitive(not p["ligando"])
+        estilo = p["energia"].get_style_context()
+        estilo.remove_class("principal" if tv["ligada"] else "perigo")
+        estilo.add_class("perigo" if tv["ligada"] else "principal")
+        for x in p["partes"]:
+            x.set_sensitive(tv["ligada"])
+        if tv["aviso"]:
+            p["aviso"].set_text(tv["aviso"])
+        p["aviso"].set_visible(bool(p["aviso"].get_text()))
+
+    def energia_tv(self):
+        p, ligar = self.painel_tv, not self.estado["tv"]["ligada"]
+        p["ligando"] = ligar
+        p["aviso"].set_text("")
+        self.atualizar_tv()
+
+        def fim(r):
+            p["ligando"] = False
+            if not self.vivo or self.painel_tv is not p:
+                return
+            if not (r and r.get("ok")):
+                p["aviso"].set_text(((r or {}).get("texto") or "A Casa não respondeu") +
+                                    (". Na TV, procure o ajuste “Ligar com o celular”." if ligar else ""))
+            self.atualizar_tv()
+        em_segundo_plano(lambda: casa("/comando", {"tv": ligar}, limite=60), fim)
+
+    def esquecer_tv(self):
+        self.ir("procurar")
+        self.cabecalho("Esquecer esta TV?", self.tela_tv)
+        self.por(rotulo("O raspOS deixa de controlar a TV. Para voltar, é só conectar de novo.", "fraco"),
+                 botao("Esquecer", lambda: em_segundo_plano(lambda: casa("/tv", {"acao": "esquecer"}),
+                                                            lambda _r: self.vivo and self.grade()), "acao", "perigo"))
+
+    def procurar_tv(self, aviso=None):
+        self.aberto = None
+        self.ir("procurar")
+        self.cabecalho("Conectar a TV", self.grade)
+        self.por(*([rotulo(aviso, "aviso")] if aviso else []),
+                 rotulo("Funciona com TVs Samsung de 2016 em diante, na mesma rede do Pi."),
+                 rotulo("Ligue a TV e deixe o controle dela por perto: ela vai pedir a sua permissão.", "fraco"),
+                 botao("Procurar a TV", self.buscar_tv, "acao", "principal"))
+
+    def buscar_tv(self):
+        self.ir("procurar")
+        self.cabecalho("Conectar a TV", self.grade)
+        espera = rotulo("Procurando na rede…", "fraco")
+        self.por(espera)
+
+        def fim(r):
+            if not self.vivo or self.tela != "procurar" or espera.get_parent() is None:
+                return
+            tvs = (r or {}).get("tvs") or []
+            if not tvs:
+                return self.procurar_tv("Nenhuma TV respondeu. Confira se ela está ligada e na mesma rede.")
+            espera.set_text("Toque na sua TV:")
+            self.por(*[botao(f"{t['nome']} · {t['modelo']}" if t["modelo"] else t["nome"],
+                             lambda t=t: self.conectar_tv(t), "linha") for t in tvs])
+        em_segundo_plano(lambda: casa("/tv", {"acao": "procurar"}, limite=60), fim)
+
+    def conectar_tv(self, t):
+        self.ir("procurar")
+        self.cabecalho(t["nome"], self.procurar_tv)
+        marca = rotulo("Olhe para a TV e escolha Permitir, com o controle dela.", "titulo")
+        self.por(marca, rotulo("A TV espera cerca de 30 segundos.", "fraco"))
+
+        def fim(r):
+            if not self.vivo or self.tela != "procurar" or marca.get_parent() is None:
+                return
+            if r and r.get("ok") and self.estado.get("tv"):
+                self.tela_tv()
+            elif r and r.get("ok"):
+                self.grade()
+            else:
+                self.procurar_tv((r or {}).get("texto", "A Casa não respondeu"))
+        em_segundo_plano(lambda: casa("/tv", {"acao": "conectar", "ip": t["ip"]}, limite=70),
+                         lambda r: GLib.timeout_add(400, lambda: (fim(r), False)[1]))
+
+    # Rotinas
+    def rotinas(self):
+        self.aberto = None
+        self.ir("rotinas")
+        teclado("Hide")
+        self.cabecalho("Rotinas", self.grade, self.curto("Nova rotina", self.editar, "principal", icone="list-add-symbolic"))
+        lista = self.estado.get("rotinas", [])
+        if not lista:
+            self.por(rotulo("Uma rotina liga ou desliga aparelhos sozinha, nos dias e no horário que você escolher. "
+                            "Por exemplo: todos os dias, 00:00, desligar tudo."))
+        for r in lista:
+            linha = Gtk.Box(spacing=6)
+            b = com_classe(Gtk.Button(can_focus=False), "linha")
+            c = Gtk.Box(spacing=12)
+            c.pack_start(com_classe(Gtk.Label(label=r["hora"]), "hora-rotina", *([] if r["ativa"] else ["fraco"])),
+                         False, False, 0)
+            nomes = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            nomes.pack_start(Gtk.Label(label=r["nome"], xalign=0, ellipsize=Pango.EllipsizeMode.END), False, False, 0)
+            nomes.pack_start(com_classe(Gtk.Label(label=dias_texto(r["dias"]), xalign=0,
+                                                  ellipsize=Pango.EllipsizeMode.END), "fraco", "pequeno"), False, False, 0)
+            c.pack_start(nomes, True, True, 0)
+            b.add(c)
+            b.connect("clicked", lambda _b, r=r: self.editar(r))
+            linha.pack_start(b, True, True, 0)
+            ativa = self.curto("Ativa" if r["ativa"] else "Pausada",
+                               lambda r=r: self.pedir_rotina({"guardar": {**r, "ativa": not r["ativa"]}}),
+                               *(["vent-ligado"] if r["ativa"] else []))
+            ativa.set_size_request(84, -1)
+            linha.pack_start(ativa, False, False, 0)
+            self.caixa.pack_start(linha, False, False, 0)
+        self.show_all()
+
+    def pedir_rotina(self, pedido, depois=None):
+        em_segundo_plano(lambda: casa("/rotinas", pedido, limite=60), depois or self.respondeu)
+
+    def editar(self, r=None):
+        r = json.loads(json.dumps(r)) if r else {"id": "", "nome": "", "hora": "22:00", "dias": [True] * 7,
+                                                 "ativa": True, "acoes": {}}
+        self.editor(r)
+
+    def editor(self, r, rolar=None):
+        self.aberto = None
+        self.ir("editor")
+        nome = Gtk.Entry(text=r["nome"], placeholder_text="Nome da rotina", max_length=40)
+        nome.connect("changed", lambda e: r.update(nome=e.get_text()))
+        nome.connect("activate", lambda _e: teclado("Hide"))
+        aviso = rotulo("", "aviso", "pequeno")
+        aviso.set_no_show_all(True)
+
+        def avisar(texto):
+            aviso.set_text(texto)
+            aviso.show()
+            self.rolagem.get_vadjustment().set_value(0)
+
+        def guardar(depois=None):
+            teclado("Hide")
+
+            def fim(x):
+                if not self.vivo or nome.get_parent() is None:
+                    return
+                if not (x and x.get("ok")):
+                    avisar((x or {}).get("texto", "A Casa não respondeu"))
+                elif depois:
+                    depois()
+                else:
+                    self.rotinas()
+            self.pedir_rotina({"guardar": r}, fim)
+        self.cabecalho(nome, self.rotinas, self.curto("Guardar", guardar, "principal"))
+        self.caixa.pack_start(aviso, False, False, 0)
+
+        # Horário: segurar o botão corre mais rápido
+        linha = Gtk.Box(spacing=6)
+        mostra = [com_classe(Gtk.Label(width_chars=2), "hora-rotina") for _ in range(2)]
+
+        def somar(minutos):
+            h, m = map(int, r["hora"].split(":"))
+            # As horas e os minutos andam separados: passar de 59 não muda a hora
+            h, m = ((h + minutos // 60) % 24, m) if minutos % 60 == 0 else (h, (m + minutos) % 60)
+            r["hora"] = f"{h:02d}:{m:02d}"
+            mostra[0].set_text(f"{h:02d}")
+            mostra[1].set_text(f"{m:02d}")
+        for n, passo in enumerate((60, 1)):
+            if n:
+                linha.pack_start(com_classe(Gtk.Label(label=":"), "hora-rotina"), False, False, 0)
+            for sinal, texto in ((-1, "−"), (1, "+")):
+                b = com_classe(Gtk.Button(label=texto, can_focus=False), "acao", "curto", "hora-rotina")
+                b.get_accessible().set_name(("Menos " if sinal < 0 else "Mais ") + ("um minuto" if n else "uma hora"))
+                b.connect("pressed", lambda _b, v=sinal * passo: self.repetir(somar, v))
+                b.connect("released", lambda _b: self.parar_repeticao())
+                b.connect("leave-notify-event", lambda _b, _e: self.parar_repeticao())
+                linha.pack_start(b, True, True, 0)
+                if sinal < 0:
+                    linha.pack_start(mostra[n], False, False, 4)
+        somar(0)
+        self.caixa.pack_start(linha, False, False, 0)
+
+        dias = Gtk.Box(spacing=4, homogeneous=True)
+
+        def virar(b, n):
+            r["dias"][n] = not r["dias"][n]
+            (b.get_style_context().add_class if r["dias"][n] else b.get_style_context().remove_class)("principal")
+        for n, d in enumerate(DIAS):
+            b = com_classe(Gtk.Button(label=d, can_focus=False), "acao", "curto", *(["principal"] if r["dias"][n] else []))
+            b.connect("clicked", virar, n)
+            dias.pack_start(b, True, True, 0)
+        self.caixa.pack_start(dias, False, False, 0)
+
+        self.caixa.pack_start(rotulo("Toque para escolher o que cada aparelho faz:", "fraco", "pequeno"), False, False, 0)
+        lugar = Gtk.Box()
+        self.caixa.pack_start(lugar, False, False, 0)
+
+        def aparelhos():
+            for w in lugar.get_children():
+                w.destroy()
+            g = Gtk.Grid(column_homogeneous=True, column_spacing=6, row_spacing=6, hexpand=True)
+            for n, (alvo, titulo, maximo) in enumerate(self.alvos()):
+                texto, classe = self.valor_texto(r["acoes"], alvo)
+                b = com_classe(Gtk.Button(can_focus=False), "casa-botao", *([classe] if classe else []))
+                c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
+                c.pack_start(Gtk.Label(label=titulo, ellipsize=Pango.EllipsizeMode.END), False, False, 0)
+                c.pack_start(com_classe(Gtk.Label(label=texto), "pequeno"), False, False, 0)
+                b.add(c)
+                b.set_size_request(-1, 46)
+                b.connect("clicked", lambda _b, a=alvo, t=titulo, m=maximo: tocar(a, t, m))
+                g.attach(b, n % 2, n // 2, 1, 1)
+            lugar.pack_start(g, True, True, 0)
+            lugar.show_all()
+
+        def tocar(alvo, titulo, maximo):
+            if maximo > 1:
+                return self.escolher(r, alvo, titulo, maximo, self.rolagem.get_vadjustment().get_value())
+            seguir = self.grupo(alvo) in r["acoes"]
+            ordem = [None, "fica", 1, 0] if seguir else [None, 0, 1]
+            v = r["acoes"].get(alvo)
+            novo = ordem[(ordem.index(v) + 1) % len(ordem)] if v in ordem else None
+            self.por_acao(r, alvo, novo)
+            aparelhos()
+        aparelhos()
+
+        if r["id"]:
+            pe = Gtk.Box(spacing=6, homogeneous=True)
+
+            def testar():
+                avisar("Testando…")
+                self.pedir_rotina({"testar": r["id"]}, lambda x: self.vivo and nome.get_parent() is not None and
+                                  avisar("Pronto, a rotina rodou." if x and x.get("ok") else
+                                         (x or {}).get("texto", "A Casa não respondeu")))
+
+            def apagar():
+                if apaga.rotulo.get_text() == "Apagar":
+                    apaga.rotulo.set_text("Toque de novo para apagar")
+                    return
+                self.pedir_rotina({"apagar": r["id"]}, lambda x: self.vivo and self.rotinas())
+            pe.pack_start(self.curto("Guardar e testar agora", lambda: guardar(testar)), True, True, 0)
+            apaga = self.curto("Apagar", apagar, "perigo")
+            pe.pack_start(apaga, True, True, 0)
+            self.caixa.pack_start(pe, False, False, 0)
+        self.show_all()
+        if rolar:
+            GLib.timeout_add(80, lambda: (self.rolagem.get_vadjustment().set_value(rolar), False)[1])
+
+    def alvos(self):
+        """(alvo, título, maior valor) de tudo o que uma rotina pode comandar."""
+        comodos = self.estado["comodos"]
+        vel = max([c["ventilador"]["velocidades"] for c in comodos if "ventilador" in c], default=0)
+        saida = [("luzes", "Todas as luzes", 1)] if any("luz" in c for c in comodos) else []
+        saida += [("ventiladores", "Todos os ventiladores", max(vel, 1))] if any("ventilador" in c for c in comodos) else []
+        saida += [("tv", self.estado["tv"]["nome"], 1)] if self.estado.get("tv") else []
+        for c in comodos:
+            if "luz" in c:
+                saida.append((c["id"] + ":luz", c["nome"] + " · luz", 1))
+            if "ventilador" in c:
+                saida.append((c["id"] + ":ventilador", c["nome"] + " · ventilador", max(c["ventilador"]["velocidades"], 1)))
+        return saida
+
+    @staticmethod
+    def grupo(alvo):
+        return {"luz": "luzes", "ventilador": "ventiladores"}.get(alvo.partition(":")[2])
+
+    def valor_texto(self, acoes, alvo):
+        v, vent = acoes.get(alvo), "ventilador" in alvo
+        if v is None and self.grupo(alvo) in acoes:
+            return self.valor_texto(acoes, self.grupo(alvo))[0] + " (como todos)", None
+        if v is None or v == "fica":
+            return "Não mexer", "escolhido-cinza" if v else None
+        if not v:
+            return "Desligar", "casa-desliga"
+        return (f"Velocidade {v}", "vent-ligado") if vent else ("Ligar", "luz-acesa")
+
+    @staticmethod
+    def por_acao(r, alvo, valor):
+        if valor is None:
+            r["acoes"].pop(alvo, None)
+        else:
+            r["acoes"][alvo] = valor
+        if ":" not in alvo and valor is None:  # sem o pedido para todos, as exceções perdem o sentido
+            fim = {"luzes": ":luz", "ventiladores": ":ventilador"}.get(alvo, "?")
+            for k in [k for k, v in r["acoes"].items() if k.endswith(fim) and v == "fica"]:
+                del r["acoes"][k]
+
+    def escolher(self, r, alvo, titulo, maximo, rolar):
+        """Desligar ou a velocidade de um ventilador na rotina."""
+        self.ir("editor")
+
+        def usar(v):
+            self.por_acao(r, alvo, v)
+            self.editor(r, rolar)
+        self.cabecalho(titulo, lambda: self.editor(r, rolar))
+        seguir = self.grupo(alvo) in r["acoes"]
+        opcoes = [("Como todos", None, None)] if seguir else []
+        opcoes += [("Não mexer", "fica" if seguir else None, None), ("Desligar", 0, None)]
+        opcoes += [(f"Velocidade {n}", n, 14 + 4 * min(n, 4)) for n in range(1, maximo + 1)]
+        g = Gtk.Grid(column_homogeneous=True, row_homogeneous=True, column_spacing=6, row_spacing=6, vexpand=True)
+        atual = r["acoes"].get(alvo)
+        for n, (texto, v, lado) in enumerate(opcoes):
+            b = com_classe(Gtk.Button(can_focus=False), "casa-botao", *(["vent-ligado"] if v == atual else []))
+            c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, valign=Gtk.Align.CENTER)
+            if lado:
+                c.pack_start(icone_casa("raspos-ventilador-symbolic", lado), False, False, 0)
+            c.pack_start(Gtk.Label(label=texto), False, False, 0)
+            b.add(c)
+            b.connect("clicked", lambda _b, v=v: usar(v))
+            g.attach(b, n % 3, n // 3, 1, 1)
+        self.caixa.pack_start(g, True, True, 0)
+        self.show_all()
+
+    def repetir(self, somar, valor):
+        """Um passo ao tocar e vários enquanto o dedo segura."""
+        self.parar_repeticao()
+        somar(valor)
+
+        def correr():
+            somar(valor)
+            self.repetindo = GLib.timeout_add(110, correr)
+            return False
+        self.repetindo = GLib.timeout_add(450, correr)
+
+    def parar_repeticao(self):
+        if self.repetindo:
+            GLib.source_remove(self.repetindo)
+            self.repetindo = 0
 
     # Primeira vez: ligar a Casa à conta Smart Life
     def conectar(self, erro=None):
@@ -1612,6 +2095,12 @@ for codigos, texto, dia, noite, cor in [
     for c in codigos:
         CLIMA[c] = (texto, dia, noite, cor)
 DIAS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
+
+
+def dias_texto(dias):
+    s = "".join("1" if d else "0" for d in dias)
+    return {"1111111": "Todos os dias", "1111100": "Segunda a sexta", "0000011": "Fim de semana"}.get(
+        s, ", ".join(n for n, d in zip(DIAS, dias) if d))
 
 
 def clima(codigo, dia=True):
@@ -1880,12 +2369,23 @@ AVATAR = "/usr/local/share/raspos/lume"
 _avatares = {}
 
 
-def avatar(expressao, lado):
-    """Imagem do Lume: normal, pensando, feliz, preocupado ou dormindo."""
-    chave = (expressao, lado)
+def avatar(expressao, lado, ponto=False):
+    """Imagem do Lume: normal, pensando, feliz, preocupado ou dormindo. O ponto diz que há aviso não lido."""
+    chave = (expressao, lado, ponto)
     if chave not in _avatares:
         try:
-            _avatares[chave] = GdkPixbuf.Pixbuf.new_from_file_at_size(f"{AVATAR}/{expressao}.svg", lado, lado)
+            p = GdkPixbuf.Pixbuf.new_from_file_at_size(f"{AVATAR}/{expressao}.svg", lado, lado)
+            if ponto:
+                tela = cairo.ImageSurface(cairo.FORMAT_ARGB32, lado, lado)
+                c = cairo.Context(tela)
+                Gdk.cairo_set_source_pixbuf(c, p, 0, 0)
+                c.paint()
+                for raio, cor in ((6, (0.05, 0.06, 0.07)), (4.5, (1, 0.35, 0.3))):  # contorno escuro, para destacar do rosto
+                    c.set_source_rgb(*cor)
+                    c.arc(lado - 6, 6, raio, 0, 7)
+                    c.fill()
+                p = Gdk.pixbuf_get_from_surface(tela, 0, 0, lado, lado)
+            _avatares[chave] = p
         except GLib.Error as e:
             print("avatar:", e, flush=True)
             _avatares[chave] = None
@@ -1900,13 +2400,65 @@ def expressao_lume(e):
         return "preocupado"
     if e.get("ocupado"):
         return "pensando"
-    ultima = next((m for m in reversed(e.get("todas", [])) if m["de"] == "lume"), None)
-    if ultima and time.time() - ultima.get("quando", 0) < (90 if ultima.get("aviso") else 10):
-        return "preocupado" if ultima.get("aviso") else "feliz"
+    ultima = next(iter(e.get("todas", [])), None)  # a última resposta ou o último aviso, que tem "tom"
+    if ultima and time.time() - ultima.get("quando", 0) < (90 if "tom" in ultima else 10):
+        return "preocupado" if ultima.get("tom") == "problema" else "feliz"
     hora = time.localtime().tm_hour
     if e.get("motor") == "parado" and (hora >= 23 or hora < 7):
         return "dormindo"
     return "normal"
+
+
+def dia_aviso(quando):
+    d = datetime.date.fromtimestamp(quando)
+    return {0: "Hoje", 1: "Ontem"}.get((datetime.date.today() - d).days, f"{d:%d/%m/%Y}")
+
+
+class BalaoLume(Gtk.Window):
+    """Balão de fala que sai do rostinho do Lume na barra. Não recebe o foco: quem está digitando continua."""
+
+    PONTA, CANTO, X = 9, 12, 6
+
+    def __init__(self, falas, abrir):
+        super().__init__(type=Gtk.WindowType.POPUP)
+        com_classe(self, "balao-lume")
+        self.falas = falas
+        problema = any(m.get("tom") != "boa" for m in falas)
+        linha = Gtk.Box(spacing=8, margin_top=self.PONTA + 4, margin_bottom=4, margin_start=10)
+        linha.pack_start(Gtk.Image.new_from_pixbuf(avatar("preocupado" if problema else "feliz", 34)), False, False, 0)
+        texto = Gtk.Label(label="\n".join(m["texto"] for m in falas), xalign=0, wrap=True, max_width_chars=38,
+                          width_chars=38, lines=7, ellipsize=Pango.EllipsizeMode.END)
+        linha.pack_start(texto, True, True, 0)
+        fechar = Gtk.Button(can_focus=False, valign=Gtk.Align.CENTER)
+        fechar.add(Gtk.Image.new_from_icon_name("window-close-symbolic", Gtk.IconSize.MENU))
+        fechar.get_accessible().set_name("Fechar o aviso")
+        fechar.connect("clicked", lambda _b: self.destroy())
+        linha.pack_start(fechar, False, False, 0)
+        toque = Gtk.EventBox(visible_window=False)
+        toque.add(linha)
+        toque.connect("button-release-event", lambda *_a: abrir())
+        self.add(toque)
+        self.connect("size-allocate", self.recortar)
+        self.move(self.X, BARRA)
+        self.show_all()
+        # Um problema espera a pessoa ver; uma boa notícia some sozinha
+        relogio = 0 if problema else GLib.timeout_add_seconds(15, lambda: (self.sumir(), False)[1])
+        self.relogio = relogio
+        self.connect("destroy", lambda _w: self.relogio and GLib.source_remove(self.relogio))
+
+    def sumir(self):
+        self.relogio = 0
+        self.destroy()
+
+    def recortar(self, _w, a):
+        """Cantos redondos e a ponta para o rostinho (sem compositor, a forma vem de linhas de 1 ponto)."""
+        r, topo, ponta = self.CANTO, self.PONTA, 64 - self.X  # 64: centro do Lume na barra
+        linhas = [cairo.RectangleInt(ponta - y, y, 2 * y + 1, 1) for y in range(topo)]
+        for y in range(a.height - topo):
+            d = max(r - y, r - (a.height - topo - 1 - y), 0)
+            recuo = r - int((r * r - d * d) ** 0.5) if d else 0
+            linhas.append(cairo.RectangleInt(recuo, topo + y, a.width - 2 * recuo, 1))
+        self.shape_combine_region(cairo.Region(linhas))
 
 
 class Lume(Pagina):
@@ -1959,6 +2511,8 @@ class Lume(Pagina):
         self.situacao = com_classe(Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END), "fraco", "pequeno")
         nomes.pack_start(self.situacao, True, True, 0)
         topo.pack_start(nomes, True, True, 0)
+        self.sino = botao("Avisos", self.avisos, "acao", "mini")
+        topo.pack_start(self.sino, False, False, 0)
         fechar = com_classe(Gtk.Button(), "acao", "mini")
         fechar.add(Gtk.Image.new_from_icon_name("window-close-symbolic", Gtk.IconSize.MENU))
         fechar.connect("clicked", lambda _b: self.destroy())
@@ -2002,7 +2556,16 @@ class Lume(Pagina):
         return True
 
     def mostrar(self, e):
-        if not self.viva or not self.rodape.get_visible():
+        if not self.viva:
+            return
+        novos = (e or {}).get("novos", 0)
+        self.sino.set_label(f"Avisos ({novos})" if novos else "Avisos")
+        (self.sino.get_style_context().add_class if novos else self.sino.get_style_context().remove_class)("principal")
+        if not self.rodape.get_visible():
+            if e is not None:
+                self.estado = e
+                if e.get("pendente"):  # a pergunta fica na conversa: volta para ela
+                    self.conversa()
             return
         if e is None:
             self.situacao.set_text("O serviço do Lume não está respondendo.")
@@ -2033,7 +2596,7 @@ class Lume(Pagina):
                 w.destroy()
             if p:
                 caixa = com_classe(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4), "cartao")
-                caixa.pack_start(rotulo("O Lume quer rodar um comando sem volta:", "aviso"), False, False, 0)
+                caixa.pack_start(rotulo(p.get("titulo") or "O Lume quer rodar um comando sem volta:", "aviso"), False, False, 0)
                 caixa.pack_start(com_classe(Gtk.Label(label=p["cmd"], xalign=0, wrap=True, selectable=True), "titulo"),
                                  False, False, 0)
                 if p.get("motivo"):
@@ -2124,14 +2687,71 @@ class Lume(Pagina):
         self.por(campo, botao("Pronto", salvar, "acao", "principal"))
         self.rodape.hide()  # por() mostra tudo de novo
 
+    def avisos(self):
+        """Central: tudo o que o Lume avisou, do mais novo para o mais antigo, e o que ele fez a respeito."""
+        teclado("Hide")
+        self.vez_ia = vez = getattr(self, "vez_ia", 0) + 1
+        self.limpar()
+        self.situacao.set_text("")
+        self.por(rotulo("Carregando…", "fraco"))
+        self.rodape.hide()
+
+        def pronto(d):
+            if not self.viva or vez != self.vez_ia or self.rodape.get_visible():
+                return
+            self.limpar()
+            topo = Gtk.Box(spacing=6)
+            topo.pack_start(rotulo("Avisos", "titulo"), True, True, 0)
+            lista = (d or {}).get("avisos", [])
+            if lista:
+                topo.pack_end(botao("Limpar", lambda: em_segundo_plano(lambda: lume("/avisos/limpar", {}), lambda _r: self.avisos()),
+                                    "acao"), False, False, 0)
+            topo.pack_end(botao("Voltar", self.conversa, "acao", "principal"), False, False, 0)
+            self.por(topo)
+            if d is None:
+                self.por(rotulo("O serviço do Lume não está respondendo.", "aviso"))
+            elif not lista:
+                self.por(rotulo("Nenhum aviso por enquanto. Quando algo acontecer, eu conto aqui.", "fraco"))
+            dia = None
+            for a in lista:
+                if dia_aviso(a["quando"]) != dia:
+                    dia = dia_aviso(a["quando"])
+                    self.por(rotulo(dia, "fraco", "pequeno"))
+                self.por(self.cartao_aviso(a))
+            self.rodape.hide()  # por() mostra tudo de novo
+            self.rolagem.get_vadjustment().set_value(0)
+            em_segundo_plano(lambda: lume("/avisos/vistos", {}), lambda _r: None)
+        em_segundo_plano(lambda: lume("/avisos"), pronto)
+
+    def cartao_aviso(self, a):
+        bom = a.get("resolvido", a["tom"] == "boa")
+        cartao = com_classe(Gtk.Box(spacing=8), "cartao")
+        cartao.pack_start(Gtk.Image(pixbuf=avatar("feliz" if bom else "preocupado", 24), valign=Gtk.Align.START), False, False, 0)
+        lado = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        lado.pack_start(rotulo(a["texto"], *([] if a["visto"] else ["titulo"])), False, False, 0)
+        if a.get("resultado"):
+            lado.pack_start(rotulo(a["resultado"], *([] if bom else ["aviso"])), False, False, 0)
+        cartao.pack_start(lado, True, True, 0)
+        hora = rotulo(time.strftime("%H:%M", time.localtime(a["quando"])), "fraco", "pequeno")
+        hora.set_valign(Gtk.Align.START)
+        cartao.pack_start(hora, False, False, 0)
+        return cartao
+
     def ajustes(self):
         teclado("Hide")
+        self.vez_ia = getattr(self, "vez_ia", 0) + 1
         self.limpar()
         e = self.estado
         self.situacao.set_text("")
         self.por(rotulo("Ajustes do Lume", "titulo"))
         pede = not e.get("sem_confirmacao")
+        corrige = e.get("corrigir", True)
         self.por(botao(f"Inteligência: {e.get('ia') or 'local'}", self.inteligencia, "acao"),
+                 botao(f"Corrigir problemas sozinho: {'sim' if corrige else 'não'}",
+                       lambda: self.mudar({"corrigir": not corrige}), "acao"),
+                 rotulo("Ele reinicia serviços que pararam, limpa cache e registros antigos, reconecta o Wi-Fi e encerra processos "
+                        "sem dono. Para o resto, pergunta na tela." + (f" Se precisar investigar, trechos dos registros vão para o {e['ia']}."
+                                                                       if e.get("ia") else ""), "fraco", "pequeno"),
                  botao(f"Confirmar ações sem volta: {'sim' if pede else 'não'}",
                        lambda: self.mudar({"sem_confirmacao": pede}), "acao"),
                  rotulo("Com “não”, o Lume roda tudo como root sem perguntar. Comandos que surgem depois de ler "

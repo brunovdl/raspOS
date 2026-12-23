@@ -10,8 +10,8 @@ DietPi (Debian 13) com interface de toque em português para telas de 3,5" (480x
 
 ## O que ele faz
 
-- **Lume:** assistente em português que mora na barra. Responde, roda comandos, baixa arquivos e avisa quando algo vai mal. A IA roda no próprio Pi ou, se você quiser, no Groq.
-- **Casa:** luzes e ventiladores Smart Life (Tuya) pela rede local, sem depender da internet.
+- **Lume:** assistente em português que mora na barra. Responde, roda comandos, baixa arquivos, avisa num balão quando algo acontece e corrige sozinho problemas do sistema. A IA roda no próprio Pi ou, se você quiser, no Groq.
+- **Casa:** luzes e ventiladores Smart Life (Tuya) e TV Samsung pela rede local, sem depender da internet, com rotinas por horário.
 - **Email:** Gmail, Yahoo, iCloud e outros provedores com IMAP em uma Entrada só, com anexos, busca e aviso na barra.
 - **Arquivos e Fotos:** explorador e visualizador próprios, feitos para o dedo. Segurar um arquivo abre o menu dele.
 - **Tempo:** previsão por hora e por dia, com a temperatura de agora sempre na barra.
@@ -86,11 +86,14 @@ Segure um arquivo ou pasta para copiar, recortar, colar, renomear, excluir, marc
 ## Casa
 Controla interruptores Smart Life (Tuya) pela rede local. O serviço `raspos-casa` guarda as chaves dos aparelhos em `/var/lib/raspos/casa/` (só o usuário `dietpi` lê) e atende a tela em `127.0.0.1:8130`.
 
-| ![Um cartão por cômodo](docs/telas/29-casa.png)<br>Um cartão por cômodo | ![Luz e velocidade do ventilador](docs/telas/30-casa-comodo.png)<br>Luz e velocidade do ventilador |
-| :---: | :---: |
+| ![Um cartão por cômodo](docs/telas/29-casa.png)<br>Um cartão por cômodo | ![Luz e velocidade do ventilador](docs/telas/30-casa-comodo.png)<br>Luz e velocidade do ventilador | ![Controle da TV](docs/telas/59-casa-tv.png)<br>Controle da TV |
+| :---: | :---: | :---: |
+| ![Rotinas](docs/telas/60-casa-rotinas.png)<br>Rotinas | ![Editar uma rotina](docs/telas/61-casa-rotina.png)<br>Editar uma rotina | |
 
 - Ligar a conta: abra a Casa, ou rode `sudo raspos-casa conectar` com o Access ID e o Access Secret de um projeto Cloud em [iot.tuya.com](https://iot.tuya.com) vinculado ao app Smart Life.
-- Pelo terminal: `raspos-casa estado`, `raspos-casa luz sala sim`, `raspos-casa ventilador sala 2`, `raspos-casa desligar-tudo`.
+- TV Samsung (2016 em diante): com a TV ligada, toque em **Conectar a TV > Procurar a TV** e escolha **Permitir** na tela dela. Ligar pela rede depende do modelo e pode pedir um ajuste na TV.
+- Rotinas: rodam mesmo com a tela da Casa fechada. Se um aparelho estiver sem conexão, o Pi tenta de novo por 2 minutos. O Lume conta o que cada uma fez.
+- Pelo terminal: `raspos-casa estado`, `raspos-casa luz sala sim`, `raspos-casa ventilador sala 2`, `raspos-casa desligar-tudo`, `raspos-casa desligar-luzes`, `raspos-casa desligar-ventiladores`, `raspos-casa tv sim`, `raspos-casa rotinas`.
 - Nomes e cômodos ficam em `/var/lib/raspos/casa/casa.json` e podem ser editados à mão.
 - Com o app Smart Life aberto, o celular pode ocupar a conexão local de um interruptor. O Pi tenta de novo sozinho.
 
@@ -102,6 +105,7 @@ O Lume é o assistente do raspOS. Ele mora na barra (o rostinho ao lado do logo)
 
 | ![Comando sem volta pede confirmação](docs/telas/36-lume-confirmar.png)<br>Comando sem volta pede confirmação | ![Baixa fotos e arquivos](docs/telas/53-lume-foto.png)<br>Baixa fotos e arquivos | ![Avisa sozinho](docs/telas/37-lume-aviso.png)<br>Avisa sozinho |
 | :---: | :---: | :---: |
+| ![Central de avisos](docs/telas/62-lume-avisos.png)<br>Central de avisos | ![Sabe o que aconteceu](docs/telas/63-lume-aconteceu.png)<br>Sabe o que aconteceu | ![Ajustes](docs/telas/38-lume-ajustes.png)<br>Ajustes |
 
 Ligar o motor de IA, uma vez só, pelo terminal (leva algumas horas no Pi 3B+):
 
@@ -115,6 +119,27 @@ Ou use uma IA de fora, mais rápida e esperta: em **Ajustes do Lume > Inteligên
 | ![Escolher a inteligência](docs/telas/50-lume-inteligencia.png)<br>Escolher a inteligência | ![Chave pelo celular](docs/telas/52-lume-chave.png)<br>Chave pelo celular | ![Modelos do Groq](docs/telas/51-lume-modelos.png)<br>Modelos do Groq |
 | :---: | :---: | :---: |
 
+### Avisos e correção automática
+<p align="center"><img src="docs/telas/64-lume-emergencia.png" alt="O Lume pede para fechar a Internet porque falta memória" width="480"></p>
+
+O Lume olha o sistema o tempo todo e avisa num balão sobre rotinas, instalações, versão nova, internet, pendrive, SSD, calor, energia fraca, falta de memória, sobrecarga, serviços com erro e aparelhos da casa sem conexão. Tudo fica no botão **Avisos**, no alto da conversa.
+
+| Faz sozinho | Pergunta antes, na tela |
+| --- | --- |
+| Reiniciar um serviço que parou ou travou o processador | Fechar um app aberto por você |
+| Encerrar um processo pesado sem dono | Encerrar um trabalho longo, como uma conversão de vídeo |
+| Limpar cache e registros antigos | Apagar arquivos, instalar ou remover programas |
+| Reconectar o Wi-Fi | Reiniciar o aparelho ou mudar configurações |
+| Baixar a prioridade do que está pesando | Qualquer outro comando |
+
+- Depois de agir, ele mede de novo. Se a solução conhecida não bastar e houver uma IA de fora ligada, ela investiga, e trechos dos registros do sistema vão para a empresa escolhida.
+- O que roda sem perguntar é uma lista fechada em `overlay/usr/local/lib/raspos/reparo.py`, não uma decisão da IA. A correção nunca mexe na Casa, nas senhas nem no email.
+- **Emergência:** se o Pi estiver travando por falta de memória, o serviço `raspos-guarda` pausa o app mais pesado e o Lume pergunta se pode fechá-lo. Sem resposta em 1 minuto, ele fecha e avisa; o que não foi salvo nesse app se perde. A Guarda roda separada, com a própria memória reservada, para não travar junto.
+- Para só receber os avisos: **Ajustes do Lume > Corrigir problemas sozinho**.
+- Pergunte “o que aconteceu hoje?” ou “por que ficou lento?”: ele consulta os avisos, o diário e os registros do sistema.
+- O Pi procura uma versão nova uma vez por dia, no GitHub, e testa a internet a cada 30 segundos com uma conexão curta a 1.1.1.1 (Cloudflare) ou 8.8.8.8 (Google).
+
+### Bastidores
 - Acompanhar o que ele faz: `sudo raspos-lume ver`
 - Memória, diário e artigos: `/mnt/armazenamento/lume` (se houver um SSD montado ali) ou `/var/lib/raspos/lume`
 - O Lume roda como root. Comandos sem volta pedem confirmação na tela (dá para desligar nos ajustes dele), e todo comando fica no diário.

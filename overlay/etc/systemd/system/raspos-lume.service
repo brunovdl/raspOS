@@ -5,6 +5,8 @@ After=network.target local-fs.target raspos-casa.service
 [Service]
 # Roda como root de propósito: o Lume administra o aparelho (ações sem volta pedem confirmação na tela)
 ExecStart=/usr/local/sbin/raspos-lume servico
+# Sumiu ao parar direito; se sobrar, foi queda de energia
+ExecStopPost=/bin/rm -f /var/lib/raspos/lume-ligado
 Restart=always
 RestartSec=5
 Nice=5

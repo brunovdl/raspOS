@@ -6,14 +6,20 @@
   raspos-casa estado             mostra os cômodos
   raspos-casa luz <cômodo> sim|nao
   raspos-casa ventilador <cômodo> nao|1|2|3...
-  raspos-casa desligar-tudo
+  raspos-casa desligar-tudo | desligar-luzes | desligar-ventiladores
+  raspos-casa tv sim|nao
+  raspos-casa rotinas            lista as rotinas
 
 O serviço atende em 127.0.0.1:8130 (só no próprio aparelho):
   GET  /estado                 cômodos e o que está ligado
   GET  /esperar?versao=N       espera até o estado mudar (até 25 s)
-  POST /comando                {"comodo": id, "luz": bool} | {"comodo": id, "ventilador": 0..N} | {"tudo": false}
+  POST /comando                {"comodo": id, "luz": bool} | {"comodo": id, "ventilador": 0..N}
+                               | {"tudo": false} | {"luzes": false} | {"ventiladores": 0} | {"tv": bool}
+  POST /tv                     {"acao": "procurar" | "conectar" | "esquecer" | "tecla" | "app", ...}
+  POST /rotinas                {"guardar": {...}} | {"apagar": id} | {"testar": id}
   POST /conectar               {"regiao": "us", "id": "...", "segredo": "..."}
 """
+import ctypes
 import json
 import os
 import queue
@@ -28,11 +34,15 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, "/usr/local/lib/raspos")
+import tv as tv_samsung  # noqa: E402
 
 PASTA = os.environ.get("RASPOS_CASA", "/var/lib/raspos/casa")
 APARELHOS = f"{PASTA}/aparelhos.json"  # chaves locais vindas da Tuya: só o dono lê
 CASA = f"{PASTA}/casa.json"  # cômodos e o que cada botão comanda: pode ser editado à mão
+ROTINAS = f"{PASTA}/rotinas.json"
+TV = f"{PASTA}/tv.json"  # endereço e código de permissão da TV
 PORTA = 8130
+LUME = "http://127.0.0.1:8140/avisar"  # o Lume conta na tela o que as rotinas fizeram
 ENDERECO = f"http://127.0.0.1:{PORTA}"
 
 # Códigos das funções nos interruptores Tuya
@@ -221,8 +231,11 @@ class Aparelho(threading.Thread):
                     if r and r.get("dps"):
                         self.atualizar(r["dps"], True)
             except Exception as e:  # noqa: BLE001 - rede caiu, aparelho desligado, IP mudou
+                self.online = False
+                while not self.fila.empty():  # um pedido velho não pode disparar quando a rede voltar
+                    self.fila.get_nowait()
                 print(f"{self.info.get('name')}: {e}", flush=True)
-                self.atualizar({}, False)
+                self.casa.mudou()
                 try:
                     self.dev and self.dev.close()
                 except Exception:  # noqa: BLE001
@@ -245,7 +258,104 @@ class Aparelho(threading.Thread):
             self.casa.mudou()
 
     def enviar(self, dps):
+        if not self.online:
+            return False
         self.fila.put({str(k): v for k, v in dps.items()})
+        return True
+
+
+# Rotinas: {"id", "nome", "hora": "HH:MM", "dias": [seg..dom], "ativa", "acoes": {alvo: valor}}
+# Alvos: "luzes", "ventiladores", "tv", "<cômodo>:luz" e "<cômodo>:ventilador". Valor: 0 desliga, 1 liga (ou a
+# velocidade) e "fica" deixa um cômodo de fora de um pedido para todos.
+def validar(r, comodos):
+    """Devolve a rotina limpa ou levanta ValueError com o motivo."""
+    if not isinstance(r, dict):
+        raise ValueError("rotina inválida")
+    nome = " ".join(str(r.get("nome") or "").split())[:40]
+    if not nome:
+        raise ValueError("Dê um nome à rotina.")
+    hora = str(r.get("hora"))
+    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", hora):
+        raise ValueError("Horário inválido.")
+    dias = r.get("dias")
+    if not isinstance(dias, list) or len(dias) != 7 or not any(dias):
+        raise ValueError("Escolha pelo menos um dia.")
+    limites = {"luzes": 1, "tv": 1, "ventiladores": 9}
+    for c in comodos:
+        if c.get("luz"):
+            limites[c["id"] + ":luz"] = 1
+        if c.get("ventilador"):
+            limites[c["id"] + ":ventilador"] = len(c["ventilador"].get("valores") or []) or 1
+    acoes = {}
+    for alvo, v in (r.get("acoes") or {}).items():
+        if alvo in limites and (v == "fica" and ":" in alvo or type(v) is int and 0 <= v <= limites[alvo]):
+            acoes[alvo] = v
+    if not any(v != "fica" for v in acoes.values()):
+        raise ValueError("Escolha pelo menos um aparelho.")
+    return {"id": str(r.get("id") or "")[:40], "nome": nome, "hora": hora, "dias": [bool(d) for d in dias],
+            "ativa": bool(r.get("ativa", True)), "acoes": acoes}
+
+
+def pedidos(acoes, comodos):
+    """Traduz as ações em comandos por aparelho. O que foi escolhido para um cômodo vale mais que o de todos."""
+    saida = []
+    for c in comodos:
+        for tipo, todos in (("luz", "luzes"), ("ventilador", "ventiladores")):
+            v = acoes.get(f"{c['id']}:{tipo}", acoes.get(todos))
+            if c.get(tipo) and v is not None and v != "fica":
+                saida.append({"comodo": c["id"], tipo: bool(v) if tipo == "luz" else v})
+    if acoes.get("tv") is not None:
+        saida.append({"tv": bool(acoes["tv"])})
+    return saida
+
+
+def juntar(partes):
+    return " e ".join([", ".join(partes[:-1]), partes[-1]]) if len(partes) > 1 else "".join(partes)
+
+
+def relato(feitos, faltam, nomes):
+    """O que uma rotina mudou, em uma frase, a partir dos comandos entregues e dos que ficaram sem resposta."""
+    grupos = [("acendi", "luz", "luzes", [p for p in feitos if p.get("luz") is True]),
+              ("apaguei", "luz", "luzes", [p for p in feitos if p.get("luz") is False]),
+              ("liguei", "ventilador", "ventiladores", [p for p in feitos if p.get("ventilador")]),
+              ("desliguei", "ventilador", "ventiladores", [p for p in feitos if p.get("ventilador") == 0])]
+    partes = [f"{verbo} {len(l)} {um if len(l) == 1 else varios} ({juntar([nomes[p['comodo']] for p in l])})"
+              for verbo, um, varios, l in grupos if l]
+    partes += [("liguei" if p["tv"] else "desliguei") + " a TV" for p in feitos if "tv" in p]
+    texto = juntar(partes)
+    if faltam:
+        sem = juntar(sorted({nomes.get(p.get("comodo"), "a TV") for p in faltam}))
+        texto += ("; mas " if texto else "") + f"não consegui falar com {sem}"
+    return texto or "já estava tudo como você pediu"
+
+
+def avisar_lume(texto, problema=False):
+    """Pede ao Lume que mostre um aviso. Sem o Lume, a rotina vale do mesmo jeito."""
+    for _ in range(3):
+        try:
+            r = urllib.request.Request(LUME, json.dumps({"texto": texto, "problema": problema}).encode(),
+                                       {"Content-Type": "application/json"})
+            with urllib.request.urlopen(r, timeout=5):
+                return
+        except OSError as e:
+            erro = e
+            time.sleep(4)
+    print("aviso ao Lume:", erro, flush=True)
+
+
+def vencidas(rotinas, minuto):
+    """Rotinas ativas marcadas para este minuto (datetime)."""
+    return [r for r in rotinas if r["ativa"] and r["hora"] == minuto.strftime("%H:%M") and r["dias"][minuto.weekday()]]
+
+
+def hora_certa():
+    """O Pi não tem relógio próprio: ao ligar, a hora só vale depois de acertada pela internet."""
+    if os.path.exists("/run/systemd/timesync/synchronized"):
+        return True
+    try:
+        return ctypes.CDLL(None).adjtimex(ctypes.create_string_buffer(512)) not in (-1, 5)  # 5: sem acerto
+    except (OSError, AttributeError, TypeError):
+        return False
 
 
 class Casa:
@@ -255,6 +365,9 @@ class Casa:
         self.ip, self.versao_tuya = {}, {}
         self.procurando = threading.Lock()
         self.aparelhos = {}
+        self.rotinas, self.trava_rotinas = ler(ROTINAS, []), threading.Lock()
+        self.tv = tv_samsung.TV(ler(TV, {}), lambda d: gravar(TV, d, privado=True), self.mudou)
+        self.achadas = []
         self.carregar()
 
     def carregar(self):
@@ -347,20 +460,145 @@ class Casa:
                 s["ventilador"] = {"ligado": ligado, "velocidade": nivel if ligado else 0,
                                    "velocidades": len(valores), "online": bool(a and a.online)}
             saida.append(s)
-        return {"versao": self.versao, "configurada": bool(self.lista), "comodos": saida}
+        return {"versao": self.versao, "configurada": bool(self.lista), "comodos": saida, "tv": self.tv.estado(),
+                "rotinas": self.rotinas}
+
+    def igual(self, pedido):
+        """O aparelho já está como pedido? Então nada é enviado: alguns interruptores apitam a cada comando."""
+        c = next((c for c in self.estado()["comodos"] if c["id"] == pedido.get("comodo")), {})
+        if "luz" in pedido:
+            return c["luz"]["online"] and c["luz"]["ligada"] == pedido["luz"]
+        if "tv" in pedido:
+            # Pergunta à TV: o estado guardado pode ter alguns segundos
+            return bool(self.tv.dados) and (self.tv.ver() == "on") == pedido["tv"]
+        if "ventilador" in pedido:
+            return c["ventilador"]["online"] and c["ventilador"]["velocidade"] == pedido["ventilador"] and \
+                c["ventilador"]["ligado"] == (pedido["ventilador"] > 0)
+        return False
+
+    def varios(self, acoes, insistir=0, feitos=None, sem_resposta=None):
+        """Executa ações em vários aparelhos. Os sem conexão são tentados de novo por alguns segundos.
+        feitos e sem_resposta, se vierem, recebem os comandos entregues e os que falharam."""
+        faltam, fim = pedidos(acoes, self.comodos), time.time() + insistir
+        while True:
+            restam = []
+            for p in faltam:
+                if self.igual(p):
+                    continue
+                if not self.comando(p)[0]:
+                    restam.append(p)
+                elif feitos is not None:
+                    feitos.append(p)
+            faltam = restam
+            if not faltam or time.time() >= fim:
+                break
+            time.sleep(10)
+        if sem_resposta is not None:
+            sem_resposta.extend(faltam)
+        nomes = {c["id"]: c["nome"] for c in self.comodos}
+        sem = sorted({nomes.get(p.get("comodo"), "TV") for p in faltam})
+        return (False, "Sem resposta: " + ", ".join(sem)) if sem else (True, "ok")
+
+    # Rotinas
+    def guardar_rotinas(self, lista):
+        gravar(ROTINAS, lista)
+        self.rotinas = lista
+        self.mudou()
+
+    def rotina(self, pedido):
+        with self.trava_rotinas:
+            if "guardar" in pedido:
+                try:
+                    r = validar(pedido["guardar"], self.comodos)
+                except ValueError as e:
+                    return False, str(e)
+                lista = list(self.rotinas)
+                onde = next((n for n, x in enumerate(lista) if x["id"] == r["id"]), None)
+                if onde is None:
+                    r["id"] = f"r{time.time_ns() // 1000000}"
+                    lista.append(r)
+                else:
+                    lista[onde] = r
+                self.guardar_rotinas(sorted(lista, key=lambda x: (x["hora"], x["nome"])))
+                return True, "Rotina guardada."
+            i = pedido.get("apagar") or pedido.get("testar")
+            r = next((x for x in self.rotinas if x["id"] == i), None)
+            if not r:
+                return False, "Rotina não encontrada."
+            if "apagar" in pedido:
+                self.guardar_rotinas([x for x in self.rotinas if x["id"] != i])
+                return True, "Rotina apagada."
+        return self.executar(r)
+
+    def executar(self, r, insistir=0):
+        """Roda uma rotina e deixa o Lume contar o que mudou."""
+        feitos, faltam = [], []
+        ok, texto = self.varios(r["acoes"], insistir, feitos, faltam)
+        frase = relato(feitos, faltam, {c["id"]: c["nome"] for c in self.comodos})
+        threading.Thread(target=avisar_lume, args=(f"Rodei a rotina “{r['nome']}”: {frase}.", not ok), daemon=True).start()
+        return ok, texto
+
+    def rodar(self, r):
+        try:
+            texto = self.executar(r, insistir=120)[1]
+        except Exception as e:  # noqa: BLE001 - uma rotina com problema não derruba as outras
+            texto = repr(e)
+            avisar_lume(f"A rotina “{r['nome']}” parou no meio por um problema meu.", True)
+        print(f"rotina {r['nome']} ({r['hora']}):", texto, flush=True)
+
+    def relogio(self):
+        """Confere as rotinas a cada minuto. Minuto perdido (Pi desligado, hora corrigida) não roda atrasado."""
+        from datetime import datetime, timedelta
+        feito = datetime.now().replace(second=0, microsecond=0)
+        certo = False
+        while True:
+            time.sleep(5)
+            agora = datetime.now().replace(second=0, microsecond=0)
+            if not certo:
+                certo, feito = hora_certa(), agora
+                continue
+            if agora < feito or agora - feito > timedelta(minutes=2):
+                feito = agora - timedelta(minutes=1)
+            while feito < agora:
+                feito += timedelta(minutes=1)
+                for r in vencidas(self.rotinas, feito):
+                    threading.Thread(target=self.rodar, args=(r,), daemon=True).start()
+
+    # TV
+    def controlar_tv(self, pedido):
+        acao = pedido.get("acao")
+        if acao == "procurar":
+            self.achadas = tv_samsung.procurar()
+            return True, "ok"
+        if acao == "conectar":
+            t = next((t for t in self.achadas if t["ip"] == pedido.get("ip")), None)
+            return self.tv.conectar(t) if t else (False, "Procure a TV de novo.")
+        if acao == "esquecer":
+            return self.tv.esquecer()
+        if acao == "tecla":
+            return self.tv.tecla(pedido.get("tecla"))
+        if acao == "app":
+            return self.tv.app(pedido.get("app"))
+        return False, "pedido desconhecido"
 
     def comando(self, pedido):
-        if "tudo" in pedido:
-            for c in self.comodos:
-                self.comando({"comodo": c["id"], "luz": False})
-                if c.get("ventilador"):
-                    self.comando({"comodo": c["id"], "ventilador": 0})
-            return True, "ok"
+        if "tudo" in pedido or "luzes" in pedido or "ventiladores" in pedido:
+            acoes = {"luzes": 0, "ventiladores": 0} if "tudo" in pedido else \
+                {k: 0 for k in ("luzes", "ventiladores") if k in pedido}
+            if "tudo" in pedido and self.tv.dados and self.tv.ligada:
+                acoes["tv"] = 0
+            return self.varios(acoes)
+        if "tv" in pedido:
+            try:
+                return self.tv.energizar(bool(pedido["tv"]))
+            except OSError as e:
+                return False, f"TV: {e}"
         c = next((c for c in self.comodos if c["id"] == pedido.get("comodo")), None)
         if not c:
             return False, "cômodo desconhecido"
         if "luz" in pedido and c.get("luz"):
-            self.aparelhos[c["luz"]["aparelho"]].enviar({c["luz"]["dp"]: bool(pedido["luz"])})
+            if not self.aparelhos[c["luz"]["aparelho"]].enviar({c["luz"]["dp"]: bool(pedido["luz"])}):
+                return False, f"{c['nome']} está sem conexão"
         if "ventilador" in pedido and c.get("ventilador"):
             v = c["ventilador"]
             valores, nivel = v.get("valores") or [], int(pedido["ventilador"])
@@ -373,7 +611,8 @@ class Casa:
                 dps[v["velocidade"]] = v["desliga"]
             if not dps:
                 return False, "este ventilador não tem como ser desligado pela Casa"
-            self.aparelhos[v["aparelho"]].enviar(dps)
+            if not self.aparelhos[v["aparelho"]].enviar(dps):
+                return False, f"{c['nome']} está sem conexão"
         return True, "ok"
 
 
@@ -409,6 +648,14 @@ def servico():
             if self.path == "/comando":
                 ok, texto = casa.comando(pedido)
                 print("comando:", json.dumps(pedido, ensure_ascii=False), "->", "ok" if ok else texto, flush=True)
+            elif self.path == "/tv":
+                ok, texto = casa.controlar_tv(pedido)
+                if pedido.get("acao") == "procurar":
+                    return self.responder({"ok": ok, "tvs": [{k: t[k] for k in ("ip", "nome", "modelo")}
+                                                             for t in casa.achadas]})
+            elif self.path == "/rotinas":
+                ok, texto = casa.rotina(pedido)
+                print("rotinas:", next(iter(pedido), ""), "->", texto, flush=True)
             elif self.path == "/conectar":
                 ok, texto = conectar(pedido.get("regiao", "us"), pedido.get("id", ""), pedido.get("segredo", ""))
                 if ok:
@@ -422,6 +669,7 @@ def servico():
 
     if casa.lista:
         threading.Thread(target=casa.procurar, daemon=True).start()
+    threading.Thread(target=casa.relogio, daemon=True).start()
     ThreadingHTTPServer.daemon_threads = True
     ThreadingHTTPServer(("127.0.0.1", PORTA), Pedido).serve_forever()
 
@@ -470,6 +718,8 @@ def main():
                 v = c["ventilador"]
                 partes.append(f"ventilador na velocidade {v['velocidade']}" if v["ligado"] else "ventilador desligado")
             print(f"{c['nome']}: {', '.join(partes)}")
+        if e.get("tv"):
+            print(f"{e['tv']['nome']}: {'ligada' if e['tv']['ligada'] else 'desligada'}")
         return 0
     if acao == "luz" and len(sys.argv) == 4:
         r = pedir("/comando", {"comodo": achar(sys.argv[2]), "luz": sys.argv[3] in ("sim", "1", "liga", "acende")})
@@ -478,6 +728,17 @@ def main():
         r = pedir("/comando", {"comodo": achar(sys.argv[2]), "ventilador": int(v) if v.isdigit() else 0})
     elif acao == "desligar-tudo":
         r = pedir("/comando", {"tudo": False})
+    elif acao == "desligar-luzes":
+        r = pedir("/comando", {"luzes": False})
+    elif acao == "desligar-ventiladores":
+        r = pedir("/comando", {"ventiladores": 0})
+    elif acao == "tv" and len(sys.argv) == 3:
+        r = pedir("/comando", {"tv": sys.argv[2] in ("sim", "1", "liga")})
+    elif acao == "rotinas":
+        for x in pedir("/estado").get("rotinas", []):
+            dias = " ".join(d for d, v in zip("seg ter qua qui sex sáb dom".split(), x["dias"]) if v)
+            print(f"{x['hora']}  {x['nome']}  ({dias}){'' if x['ativa'] else '  pausada'}")
+        return 0
     else:
         print(__doc__)
         return 2
