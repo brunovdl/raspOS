@@ -1,5 +1,8 @@
 # Novidades
 
+## 1.13.2
+- Emojis aparecem coloridos no Email, no Lume e no resto do sistema, no lugar de um quadrado com códigos.
+
 ## 1.13.1
 - Lume: textos da internet nunca viram ordens. Depois de ler algo de fora, ele pede um toque antes de rodar comandos que mudam o sistema, baixar ou guardar na memória.
 - Lume: instalações demoradas seguem em segundo plano, sem corte aos 2 minutos, e ele avisa quando terminam.

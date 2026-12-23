@@ -17,6 +17,7 @@ gir1.2-wnck-3.0
 onboard
 adwaita-icon-theme
 fonts-cantarell
+fonts-noto-color-emoji
 alsa-utils
 rfkill
 iw
