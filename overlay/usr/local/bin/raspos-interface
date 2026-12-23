@@ -7,6 +7,7 @@ import json
 import math
 import os
 import re
+import socket
 import subprocess
 import threading
 import time
@@ -98,7 +99,19 @@ progressbar.progresso progress { min-height: 14px; border-radius: 7px; border: n
 .acao.vent-ligado { background: #1b7f88; }
 .aviso { color: #ffcf70; }
 .fraco { color: #a9b4bc; }
+.topo-navegador { background: #0c0f11; }
+.topo-navegador button { border: none; border-radius: 0; background: none; box-shadow: none; padding: 0; min-width: 44px; min-height: 38px; color: #edeff1; }
+.topo-navegador button:active { background: #2b343b; }
+.topo-navegador .principal { background: #2f6fce; min-width: 56px; }
+.topo-navegador .curto { padding: 0 12px; }
+.barra .endereco { background: #2b343b; border-radius: 15px; min-height: 28px; padding: 0 10px; margin: 4px 2px; border-bottom: 2px solid #2b343b; }
+.barra .carregando { border-bottom-color: #5fa0ff; }
+.barra .quantas-abas { border: 2px solid #edeff1; border-radius: 6px; padding: 0 5px; font-size: 12px; font-weight: bold; }
+.linha-site { padding: 3px 10px; }
+.aba-ativa { background: #2b4468; }
+.mais-menos { padding: 0; min-width: 48px; min-height: 40px; }
 entry { min-height: 36px; background: #0c0f11; color: #edeff1; border: 1px solid #4a5661; border-radius: 8px; }
+entry.campo-navegador { min-height: 30px; margin: 3px 0; }
 scale trough { min-height: 10px; } scale slider { min-width: 28px; min-height: 28px; }
 """
 
@@ -130,6 +143,7 @@ EMAIL = os.path.expanduser("~/.local/share/raspos-email")  # contas e aviso de m
 EMAIL_A_CADA = 300
 INICIO = "/var/lib/raspos/inicio.json"  # ordem e ícones retirados da tela inicial
 COM_ANUNCIOS = "/var/lib/raspos/anuncios-liberados"  # existe quando o Chromium não deve bloquear anúncios (/etc/chromium.d/raspos)
+ESCALA_CHROMIUM = 0.8  # a mesma de /etc/chromium.d/raspos
 SEM_USO = "/var/lib/raspos/barra-sem-uso"  # existe quando o uso do sistema não deve aparecer na barra
 # Já estão na lista acima ou não fazem sentido no menu
 OCULTOS = {"chromium.desktop", "pcmanfm.desktop", "lxterminal.desktop", "org.xfce.mousepad.desktop",
@@ -383,8 +397,10 @@ class Barra(Gtk.Window):
         self.set_size_request(largura, BARRA)
         self.set_default_size(largura, BARRA)
         self.move(0, 0)
-        caixa = Gtk.Box()
-        self.add(caixa)
+        tudo = Gtk.Box()
+        self.add(tudo)
+        caixa = self.comum = Gtk.Box()
+        tudo.pack_start(caixa, True, True, 0)
 
         def icone(nome, acao, dica):
             b = Gtk.Button()
@@ -452,6 +468,35 @@ class Barra(Gtk.Window):
                          False, False, 0)
         self.fechar = com_classe(icone("window-close-symbolic", app.fechar, "Fechar"), "fechar")
         caixa.pack_start(self.fechar, False, False, 0)
+        # Com a Internet na frente, os controles dela tomam o lugar dos comuns
+        n = self.internet = Gtk.Box()
+        logo = Gtk.Image.new_from_pixbuf(casa.get_pixbuf()) if isinstance(casa, Gtk.Image) else casa
+        n.logo = icone(logo, self.abrir_menu, "Menu do raspOS")
+        n.pack_start(n.logo, False, False, 0)
+        n.pack_start(icone("go-previous-symbolic", lambda: app.nav.pedir("voltar"), "Página anterior"), False, False, 0)
+        endereco = Gtk.Box(spacing=6)
+        n.cadeado = Gtk.Image()
+        n.texto = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END)
+        endereco.pack_start(n.cadeado, False, False, 0)
+        endereco.pack_start(n.texto, True, True, 0)
+        n.endereco = com_classe(icone(endereco, lambda: app.nav.abrir_painel("endereco"), "Endereço"), "endereco")
+        n.pack_start(n.endereco, True, True, 0)
+        n.abas = com_classe(Gtk.Label(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER), "quantas-abas")
+        n.pack_start(icone(n.abas, lambda: app.nav.abrir_painel("abas"), "Abas"), False, False, 0)
+        n.pack_start(icone("view-more-symbolic", lambda: app.nav.abrir_painel("menu"), "Menu da Internet"), False, False, 0)
+        n.pack_start(icone("input-keyboard-symbolic", lambda: teclado("ToggleVisible"), "Teclado"), False, False, 0)
+        n.pack_start(com_classe(icone("window-close-symbolic", app.fechar, "Fechar"), "fechar"), False, False, 0)
+        n.show_all()
+        n.set_no_show_all(True)
+        n.hide()
+        tudo.pack_start(n, True, True, 0)
+        # Com a barra completa do Chromium à mostra, este botão volta para a fina
+        self.afinar = com_classe(icone("go-up-symbolic", lambda: app.nav.mostrar_completa(False), "Esconder a barra do Chromium"), "estreito")
+        self.afinar.show_all()
+        self.afinar.set_no_show_all(True)
+        self.afinar.hide()
+        caixa.pack_start(self.afinar, False, False, 0)
+        caixa.reorder_child(self.afinar, 3)
         self.show_all()
         # Reserva o topo para as janelas maximizadas não cobrirem a barra
         xid = self.get_window().get_xid()
@@ -496,6 +541,22 @@ class Barra(Gtk.Window):
         self.titulo.set_visible(n == 0)
         self.tempo.set_visible(n == 0)  # com um app aberto não cabe tudo na barra: o tempo cede o lugar até a pessoa ver
         self.carta.get_accessible().set_name(f"{n} email novo. {d.get('ultima', '')}" if n == 1 else f"{n} emails novos. {d.get('ultima', '')}")
+
+    # Internet
+    def mostrar_navegador(self, fina, completa):
+        n, aba = self.internet, self.app.nav.aba()
+        self.afinar.set_visible(completa)
+        if fina and aba:
+            url = aba["url"]
+            vazia = not url or url.startswith("chrome://new")
+            n.texto.set_text("Pesquisar ou digitar endereço" if vazia else endereco_curto(url))
+            n.cadeado.set_from_icon_name("edit-find-symbolic" if vazia else "channel-insecure-symbolic" if url.startswith("http:")
+                                         else "channel-secure-symbolic", Gtk.IconSize.MENU)
+            c = n.endereco.get_style_context()
+            (c.add_class if aba["carregando"] else c.remove_class)("carregando")
+            n.abas.set_text(str(len(self.app.nav.estado["abas"])))
+        self.comum.set_visible(not (fina and aba))
+        n.set_visible(bool(fina and aba))
 
     # Som
     def alternar_volume(self):
@@ -616,7 +677,7 @@ class Barra(Gtk.Window):
             livre, tela = monitor.get_workarea(), monitor.get_geometry()
             if livre.y + livre.height < tela.y + tela.height and vezes[0] < 20:
                 return True
-            menu.popup_at_widget(self.logo, Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST, None)
+            menu.popup_at_widget(self.internet.logo if self.internet.get_visible() else self.logo, Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST, None)
             GLib.timeout_add(300, lambda: teclado("Hide") and False)  # o Onboard abre sozinho com o foco no menu
             return False
         if mostrar():
@@ -3161,6 +3222,418 @@ class Lume(Pagina):
 PAGINAS = {"tempo": Tempo, "casa": Casa, "icones": Icones, "loja": Loja, "atualizar": Atualizar, "wifi": Wifi, "senha": Senha, "ajustes": Ajustes, "energia": Energia}
 
 
+class Navegador:
+    """Controla o Chromium pela extensão do raspOS (share/raspos/navegador). As abas e o endereço dele ficam escondidos
+    atrás da nossa barra, que mostra os controles no lugar; o Chromium continua inteiro e pode ser mostrado pelo menu."""
+
+    SOQUETE = os.path.expanduser("~/.cache/raspos-navegador.sock")
+
+    def __init__(self, app):
+        self.app, self.estado, self.conexao, self.painel = app, None, None, None
+        self.completa = False  # com a barra original do Chromium à mostra
+        self.altura = 70  # abas e endereço do Chromium na tela
+        self.feito, self.esperando, self.numero = {}, {}, 0
+        self.monitor = Gdk.Display.get_default().get_primary_monitor() or Gdk.Display.get_default().get_monitor(0)
+        self.monitor.connect("notify::workarea", lambda *_a: self.arrumar())  # o teclado abriu ou fechou
+        try:
+            os.makedirs(os.path.dirname(self.SOQUETE), exist_ok=True)
+            if os.path.lexists(self.SOQUETE):
+                os.unlink(self.SOQUETE)
+            self.servidor = socket.socket(socket.AF_UNIX)
+            antes = os.umask(0o177)
+            try:
+                self.servidor.bind(self.SOQUETE)
+            finally:
+                os.umask(antes)
+            self.servidor.listen(2)
+        except OSError as e:
+            print("navegador:", e, flush=True)
+            return
+        threading.Thread(target=self.ouvir, daemon=True).start()
+
+    # Conversa com a extensão
+    def ouvir(self):
+        while True:
+            c, _ = self.servidor.accept()
+            threading.Thread(target=self.ler, args=(c,), daemon=True).start()
+
+    def ler(self, c):
+        try:
+            with c, c.makefile(encoding="utf-8") as linhas:
+                for linha in linhas:
+                    GLib.idle_add(lambda m=json.loads(linha): self.recebeu(c, m) and False)
+        except (OSError, ValueError) as e:
+            print("navegador:", e, flush=True)
+        GLib.idle_add(lambda: self.saiu(c) and False)
+
+    def saiu(self, c):
+        if self.conexao is c:
+            self.conexao = self.estado = None
+            self.completa = False
+            self.fechar_painel()
+            self.atualizar()
+
+    def recebeu(self, c, m):
+        if m.get("tipo") == "estado":
+            self.conexao, self.estado = c, m
+            barra = round(m.get("barra", 0) * ESCALA_CHROMIUM)
+            if 50 <= barra <= 84:  # mais que isso é um aviso do Chromium embaixo do endereço, que deve aparecer
+                self.altura = barra
+            self.atualizar()
+            if self.painel:
+                self.painel.mudou()
+        elif m.get("tipo") == "resposta":
+            depois = self.esperando.pop(m.get("id"), None)
+            if depois:
+                depois(m.get("itens") or [])
+        elif m.get("tipo") == "erro":
+            self.esperando.pop(m.get("id"), None)
+            print("navegador:", m.get("faz"), m.get("erro"), flush=True)
+
+    def pedir(self, faz, depois=None, **dados):
+        if depois:
+            self.numero += 1
+            dados["id"], self.esperando[self.numero] = self.numero, depois
+        try:
+            self.conexao.sendall(json.dumps({"faz": faz, **dados}).encode() + b"\n")
+        except (OSError, AttributeError) as e:
+            print("navegador:", faz, e, flush=True)
+
+    def aba(self):
+        return next((a for a in self.estado["abas"] if a["ativa"]), None) if self.estado else None
+
+    @staticmethod
+    def endereco_de(texto):
+        """O endereço digitado, ou None quando é uma pesquisa."""
+        if re.match(r"(https?|file|chrome|about|view-source):", texto, re.I):
+            return texto
+        if re.match(r"(localhost|\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\]|[\w-]+\.(local|lan))(:\d+)?(/\S*)?$", texto, re.I):
+            return "http://" + texto  # aparelhos da casa
+        if re.match(r"[\w-]+(\.[\w-]+)*\.[a-zà-ú][\w-]+(:\d+)?([/?#]\S*)?$", texto, re.I):
+            return "https://" + texto
+        return None
+
+    def ir(self, texto):
+        texto = texto.strip()
+        url = self.endereco_de(texto)
+        if url:
+            self.pedir("ir", url=url)
+        elif texto:
+            self.pedir("pesquisar", texto=texto)
+
+    # Janela do Chromium
+    def janelas(self):
+        """Janelas com abas. As que um site abre à parte e as anônimas ficam com a barra do próprio Chromium."""
+        return [w for w in self.app.tela.get_windows() if (w.get_class_group_name() or "").lower() == "chromium"
+                and w.get_role() == "browser" and not re.search(r"\((Anônim[ao]|Navegação anônima|Incognito)\)$", w.get_name())]
+
+    def na_frente(self):
+        w = self.app.tela.get_active_window()
+        return bool(self.conexao) and w in self.janelas()
+
+    def atualizar(self):
+        self.arrumar()
+        self.app.barra.mostrar_navegador(self.na_frente() and not self.completa, self.na_frente() and self.completa)
+
+    def arrumar(self):
+        """Sobe a janela para as abas e o endereço ficarem atrás da barra do raspOS."""
+        area = self.monitor.get_workarea()
+        janelas = self.janelas()
+        self.feito = {x: g for x, g in self.feito.items() if x in {w.get_xid() for w in janelas}}
+        for w in janelas:
+            x = w.get_xid()
+            if w.is_fullscreen() or w.is_minimized():
+                continue
+            if self.completa or not self.conexao:
+                if self.feito.pop(x, None):
+                    w.maximize()
+                continue
+            # Sem maximizar, o Chromium desenha uma borda de 1 ponto: ela fica fora da tela
+            alvo = (area.x - 1, area.y - self.altura - 2, area.width + 2, area.height + self.altura + 3)
+            if w.is_maximized():
+                w.unmaximize()
+            elif self.feito.get(x) == alvo:
+                continue
+            self.feito[x] = alvo
+            self.colocar(w, alvo)
+            GLib.timeout_add(400, self.conferir, x, alvo)
+        if self.painel:
+            self.painel.ajustar(area)
+
+    def colocar(self, w, g):
+        w.set_geometry(Wnck.WindowGravity.STATIC, Wnck.WindowMoveResizeMask(15), *g)
+
+    def conferir(self, x, alvo, vezes=6):
+        """Repete enquanto a janela não estiver no lugar: o openbox pode ainda estar desmaximizando, e às vezes
+        põe uma borda de 1 ponto, que é descontada."""
+        w = Wnck.Window.get(x)
+        if w and vezes and self.feito.get(x) == alvo and not w.is_fullscreen():
+            veio = tuple(w.get_client_window_geometry())
+            if w.is_maximized():
+                w.unmaximize()
+            if veio != alvo:
+                perto = all(abs(a - b) <= 4 for a, b in zip(alvo, veio))
+                self.colocar(w, tuple(2 * a - b for a, b in zip(alvo, veio)) if perto else alvo)
+                GLib.timeout_add(400, self.conferir, x, alvo, vezes - 1)
+        return False
+
+    def mostrar_completa(self, sim):
+        self.completa = sim
+        self.fechar_painel()
+        self.atualizar()
+
+    # Telas
+    def abrir_painel(self, tela):
+        self.fechar_painel()
+        self.painel = PainelNavegador(self, tela)
+
+    def fechar_painel(self):
+        if self.painel:
+            self.painel.destroy()
+            self.painel = None
+            teclado("Hide")
+            for w in self.janelas()[-1:]:
+                w.activate(GdkX11.x11_get_server_time(self.app.barra.get_window()))
+
+
+def endereco_curto(url):
+    if url.startswith("chrome://new"):
+        return "Página inicial"
+    p = urllib.parse.urlsplit(url)
+    return (p.netloc or url).removeprefix("www.") if p.scheme in ("http", "https") else url
+
+
+class PainelNavegador(Gtk.Window):
+    """Endereço, abas e menu do navegador. Cobre a tela toda, menos o teclado."""
+
+    def __init__(self, nav, tela):
+        super().__init__(title="Internet")
+        self.nav, self.tela, self.digitando = nav, tela, 0
+        com_classe(self, "pagina")
+        self.set_role("raspos-navegador")
+        self.set_type_hint(Gdk.WindowTypeHint.SPLASHSCREEN)  # o único que recebe o teclado e o openbox não empurra para baixo da barra
+        self.set_decorated(False)
+        self.set_skip_taskbar_hint(True)
+        self.set_keep_above(True)
+        self.topo = com_classe(Gtk.Box(), "topo-navegador")
+        self.topo.set_size_request(-1, BARRA)
+        self.rolagem = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self.caixa = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=8)
+        self.rolagem.add(self.caixa)
+        tudo = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        tudo.pack_start(self.topo, False, False, 0)
+        tudo.pack_start(self.rolagem, True, True, 0)
+        self.add(tudo)
+        self.connect("key-press-event", lambda _w, e: e.keyval == Gdk.KEY_Escape and (nav.fechar_painel() or True))
+        self.connect("delete-event", lambda *_a: nav.fechar_painel() or True)
+        self.ajustar(nav.monitor.get_workarea())
+        getattr(self, tela)()
+        self.show_all()
+        self.present_with_time(GdkX11.x11_get_server_time(self.get_window()))
+
+    def ajustar(self, area):
+        self.set_size_request(area.width, 100)
+        self.resize(area.width, area.y + area.height)
+        self.move(0, 0)
+
+    def resumo(self):
+        e = self.nav.estado or {"abas": []}
+        return [(a["id"], a["ativa"], a["titulo"], a["url"]) for a in e["abas"]], e.get("zoom"), e.get("favorito")
+
+    def mudou(self):
+        """O navegador contou algo novo: atualiza as telas que mostram o estado."""
+        if self.tela == "endereco" and not self.is_active():  # uma aba nova leva o foco para o Chromium
+            self.present_with_time(GdkX11.x11_get_server_time(self.get_window()))
+            self.campo.grab_focus_without_selecting()
+        if self.tela in ("abas", "menu") and self.resumo() != self.mostrado:  # redesenhar à toa perderia um toque
+            pos = self.rolagem.get_vadjustment().get_value()
+            getattr(self, self.tela)()
+            GLib.idle_add(lambda: self.rolagem.get_vadjustment().set_value(pos) and False)
+
+    # Peças
+    def icone(self, nome, dica, acao, *classes):
+        b = com_classe(Gtk.Button(can_focus=False), *classes)
+        b.add(Gtk.Image.new_from_icon_name(nome, Gtk.IconSize.LARGE_TOOLBAR))
+        b.get_accessible().set_name(dica)
+        b.connect("clicked", lambda _b: acao())
+        return b
+
+    def cabecalho(self, titulo, voltar=None, fim=None):
+        self.mostrado = self.resumo()
+        for c in self.topo.get_children() + self.caixa.get_children():
+            c.destroy()
+        self.topo.pack_start(self.icone("go-previous-symbolic", "Voltar", voltar or self.nav.fechar_painel), False, False, 0)
+        self.topo.pack_start(titulo if isinstance(titulo, Gtk.Widget) else
+                             com_classe(Gtk.Label(label=titulo, xalign=0, ellipsize=Pango.EllipsizeMode.END), "titulo"), True, True, 4)
+        if fim:
+            self.topo.pack_start(fim, False, False, 4)
+        self.topo.show_all()
+
+    def abrir_tela(self, tela):
+        self.tela = tela
+        getattr(self, tela)()
+        self.rolagem.get_vadjustment().set_value(0)
+        self.show_all()
+
+    def linha(self, icone, titulo, baixo, acao, *classes, lado=None):
+        """Um site ou arquivo: ícone, nome e, menor, o endereço."""
+        b = com_classe(Gtk.Button(can_focus=False), "linha", "linha-site", *classes)
+        c = Gtk.Box(spacing=10)
+        c.pack_start(Gtk.Image.new_from_icon_name(icone, Gtk.IconSize.LARGE_TOOLBAR), False, False, 0)
+        textos = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
+        textos.pack_start(Gtk.Label(label=titulo, xalign=0, ellipsize=Pango.EllipsizeMode.END), False, False, 0)
+        textos.pack_start(com_classe(Gtk.Label(label=baixo, xalign=0, ellipsize=Pango.EllipsizeMode.END), "fraco", "pequeno"),
+                          False, False, 0)
+        c.pack_start(textos, True, True, 0)
+        b.add(c)
+        b.connect("clicked", lambda _b: acao())
+        l = Gtk.Box(spacing=6)
+        l.pack_start(b, True, True, 0)
+        if lado:
+            l.pack_start(lado, False, False, 0)
+        return l
+
+    def por(self, *widgets):
+        for w in widgets:
+            self.caixa.pack_start(w, False, False, 0)
+        self.caixa.show_all()
+
+    def ir(self, texto):
+        self.nav.ir(texto)
+        self.nav.fechar_painel()
+
+    # Endereço
+    def endereco(self):
+        aba = self.nav.aba()
+        url = aba["url"] if aba and not aba["url"].startswith("chrome://new") else ""
+        self.campo = Gtk.Entry(text=url, placeholder_text="Pesquisar ou digitar endereço", input_purpose=Gtk.InputPurpose.URL)
+        self.campo.connect("activate", lambda e: self.ir(e.get_text()))
+        self.campo.connect("changed", self.digitou)
+        self.campo.connect("button-press-event", lambda *_a: teclado("Show"))
+        fim = Gtk.Box()
+        fim.pack_start(self.icone("edit-clear-symbolic", "Apagar o texto",
+                                  lambda: (self.campo.set_text(""), self.campo.grab_focus())), False, False, 0)
+        fim.pack_start(self.icone("go-next-symbolic", "Ir", lambda: self.ir(self.campo.get_text()), "principal"), False, False, 0)
+        self.cabecalho(com_classe(self.campo, "campo-navegador"), fim=fim)
+        self.campo.grab_focus()  # com o endereço todo marcado: digitar troca
+        teclado("Show")
+        self.sugerir("")
+
+    def digitou(self, _e):
+        if self.digitando:
+            GLib.source_remove(self.digitando)
+
+        def agora():
+            self.digitando = 0
+            if self.nav.painel is self:
+                self.sugerir(self.campo.get_text().strip())
+            return False
+        self.digitando = GLib.timeout_add(200, agora)
+
+    def sugerir(self, texto):
+        def mostrar(itens):
+            if self.nav.painel is not self or self.tela != "endereco":
+                return
+            for c in self.caixa.get_children():
+                c.destroy()
+            if self.nav.endereco_de(texto):
+                self.por(self.linha("web-browser-symbolic", f"Abrir {texto}", "Endereço", lambda: self.ir(texto)))
+            if texto:
+                self.por(self.linha("edit-find-symbolic", f"Pesquisar “{texto}”", "Na internet",
+                                    lambda: (self.nav.pedir("pesquisar", texto=texto), self.nav.fechar_painel())))
+            for i in itens:
+                self.por(self.linha("starred-symbolic" if i.get("favorito") else "document-open-recent-symbolic",
+                                    i["titulo"], endereco_curto(i["url"]), lambda u=i["url"]: self.ir(u)))
+        self.nav.pedir("sugestoes", mostrar, texto=texto)
+
+    # Abas
+    def abas(self):
+        abas = self.nav.estado["abas"] if self.nav.estado else []
+
+        def nova():
+            self.nav.pedir("nova")
+            self.nav.estado and self.nav.estado["abas"].clear()  # o campo abre vazio, sem o endereço da aba anterior
+            self.abrir_tela("endereco")
+        self.cabecalho("1 aba" if len(abas) == 1 else f"{len(abas)} abas", fim=botao("+  Nova aba", nova, "acao", "principal", "curto"))
+        for a in abas:
+            def trocar(a=a):
+                self.nav.pedir("trocar", aba=a["id"])
+                self.nav.fechar_painel()
+            x = self.icone("window-close-symbolic", f"Fechar {a['titulo']}", lambda a=a: self.nav.pedir("fechar", abas=[a["id"]]), "linha", "perigo")
+            self.por(self.linha("web-browser-symbolic", a["titulo"] or "Nova aba", endereco_curto(a["url"]), trocar,
+                                *(["aba-ativa"] if a["ativa"] else []), lado=x))
+        if len(abas) > 1:
+            self.por(botao("Fechar todas e sair", lambda: self.nav.pedir("fechar", abas=[a["id"] for a in abas])))
+
+    # Menu
+    def menu(self):
+        aba, e = self.nav.aba(), self.nav.estado or {}
+        self.cabecalho(endereco_curto(aba["url"]) if aba else "Internet")
+
+        def e_fecha(faz):
+            return lambda: (self.nav.pedir(faz), self.nav.fechar_painel())
+        grade = Gtk.Grid(row_spacing=6, column_spacing=6, column_homogeneous=True)
+        for n, (icone, nome, acao) in enumerate((
+                ("go-next-symbolic", "Avançar", e_fecha("avancar")),
+                ("view-refresh-symbolic", "Recarregar", e_fecha("recarregar")),
+                ("starred-symbolic", "Tirar favorito", lambda: self.nav.pedir("favoritar")) if e.get("favorito") else
+                ("non-starred-symbolic", "Favoritar", lambda: self.nav.pedir("favoritar")),
+                ("user-bookmarks-symbolic", "Favoritos", lambda: self.abrir_tela("favoritos")),
+                ("document-open-recent-symbolic", "Histórico", lambda: self.abrir_tela("historico")),
+                ("folder-download-symbolic", "Baixados", lambda: self.abrir_tela("baixados")))):
+            b = com_classe(Gtk.Button(can_focus=False), "linha")
+            c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+            c.pack_start(Gtk.Image.new_from_icon_name(icone, Gtk.IconSize.LARGE_TOOLBAR), False, False, 0)
+            c.pack_start(Gtk.Label(label=nome), False, False, 0)
+            b.add(c)
+            b.connect("clicked", lambda _b, a=acao: a())
+            grade.attach(b, n % 3, n // 3, 1, 1)
+        tamanho = com_classe(Gtk.Box(spacing=6), "cartao")
+        tamanho.pack_start(Gtk.Label(label="Tamanho da página", xalign=0), True, True, 4)
+        tamanho.pack_start(self.icone("list-remove-symbolic", "Diminuir a página", lambda: self.nav.pedir("zoom", passo=-1), "acao", "mais-menos"), False, False, 0)
+        tamanho.pack_start(Gtk.Label(label=f"{round(e.get('zoom', 1) * 100)}%", width_chars=5), False, False, 0)
+        tamanho.pack_start(self.icone("list-add-symbolic", "Aumentar a página", lambda: self.nav.pedir("zoom", passo=1), "acao", "mais-menos"), False, False, 0)
+        self.por(grade, tamanho, botao("Mostrar a barra completa do Chromium", lambda: self.nav.mostrar_completa(True)))
+
+    def lista(self, titulo, faz, vazio, desenhar, *fim):
+        tela = self.tela
+        self.cabecalho(titulo, voltar=lambda: self.abrir_tela("menu"))
+
+        def mostrar(itens):
+            if self.nav.painel is self and self.tela == tela:
+                for c in self.caixa.get_children():
+                    c.destroy()
+                self.por(*[desenhar(i) for i in itens] or [rotulo(vazio, "fraco")], *(fim if itens else ()))
+        self.nav.pedir(faz, mostrar)
+
+    def favoritos(self):
+        def desenhar(i):
+            tirar = self.icone("user-trash-symbolic", f"Tirar {i['titulo']} dos favoritos", lambda: (
+                self.nav.pedir("tirar", **{"id": i["id"]}), GLib.timeout_add(200, lambda: self.tela == "favoritos" and self.favoritos() and False)), "linha")
+            return self.linha("starred-symbolic", i["titulo"], endereco_curto(i["url"]), lambda: self.ir(i["url"]), lado=tirar)
+        self.lista("Favoritos", "favoritos", "Nenhum favorito. Abra um site e toque em Favoritar no menu.", desenhar)
+
+    def historico(self):
+        def limpar():
+            self.nav.pedir("nova", url="chrome://settings/clearBrowserData")
+            self.nav.fechar_painel()
+        self.lista("Histórico", "historico", "Nenhum site visitado.", lambda i: self.linha(
+            "document-open-recent-symbolic", i["titulo"], endereco_curto(i["url"]), lambda: self.ir(i["url"])),
+            botao("Limpar o histórico", limpar))
+
+    def baixados(self):
+        def desenhar(d):
+            mb = lambda n: f"{n / 1048576:.1f} MB".replace(".", ",")
+            pronto = d["estado"] == "complete" and d["existe"]
+            baixo = (mb(d["recebido"]) if pronto else "Foi apagado" if d["estado"] == "complete" else
+                     "Não terminou" if d["estado"] == "interrupted" else
+                     f"Baixando: {mb(d['recebido'])}" + (f" de {mb(d['total'])}" if d["total"] > 0 else ""))
+            return self.linha("folder-download-symbolic", os.path.basename(d["arquivo"]), baixo,
+                              lambda: pronto and (self.nav.fechar_painel(), abrir_arquivo(d["arquivo"])))
+        self.lista("Baixados", "baixados", "Nenhum arquivo baixado.", desenhar,
+                   botao("Abrir a pasta", lambda: (self.nav.fechar_painel(), abrir(["raspos-arquivos", os.path.expanduser("~/Downloads")]))))
+
+
 class App:
     def __init__(self):
         css = Gtk.CssProvider()
@@ -3181,12 +3654,15 @@ class App:
         self.tela = Wnck.Screen.get_default()
         self.criar_inicio()
         self.barra = Barra(self)
+        self.nav = Navegador(self)
         self.sem_uso = SemUso(self)
         for sinal in ("active-window-changed", "window-opened", "window-closed"):
             self.tela.connect(sinal, lambda *_a: self.atualizar_janelas())
         # O título muda com a janela já aberta: página que carrega, arquivo salvo, pasta nova
         self.tela.connect("window-opened", lambda _t, w: w.connect(
             "name-changed", lambda _w: self.atualizar_janelas()))
+        self.tela.connect("window-opened", lambda _t, w: w.connect(
+            "state-changed", lambda *_a: self.nav.arrumar()))  # saiu da tela cheia: a janela volta para o lugar
         Gio.AppInfoMonitor.get().connect("changed", lambda _m: self.preencher())
         self.vigia = Gio.File.new_for_path(REGISTRO_LOJA).monitor_directory(Gio.FileMonitorFlags.NONE, None)
         self.vigia.connect("changed", self.loja_mudou)
@@ -3394,6 +3870,7 @@ class App:
         abertos = len(self.normais())
         self.barra.janelas.set_visible(bool(abertos))
         self.barra.quantas.set_text(str(abertos))
+        self.nav.atualizar()
         lista = self.abertas.get("janelas")
         if lista:
             lista.listar()

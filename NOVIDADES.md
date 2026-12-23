@@ -1,5 +1,11 @@
 # Novidades
 
+## 1.17.0
+- Internet com barra fina: voltar, endereço, abas e menu ficam na própria barra do raspOS, e a página ganha um terço a mais de altura.
+- Tocar no endereço abre um campo largo com o teclado e sugestões dos favoritos e do histórico.
+- Abas numa lista com botões grandes. No menu: avançar, recarregar, favoritos, histórico, baixados e tamanho da página.
+- O Chromium continua completo: "Mostrar a barra completa do Chromium", no menu, traz a barra original, e a setinha na barra volta para a fina.
+
 ## 1.16.0
 - Internet: bloqueio de anúncios e rastreadores. Sites pesados terminam de abrir mais rápido, gastam menos memória e rolam melhor.
 - Se um site não funcionar ou pedir para liberar os anúncios, desligue em Ajustes > Bloquear anúncios na Internet. Vale depois de fechar e abrir a Internet.

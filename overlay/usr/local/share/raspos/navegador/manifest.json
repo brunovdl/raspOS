@@ -1,0 +1,9 @@
+{
+ "manifest_version": 3,
+ "name": "Barra do raspOS",
+ "version": "1.0",
+ "description": "Liga o Chromium à barra do raspOS: endereço, abas, favoritos, histórico e baixados.",
+ "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAi8oAruBiWujc9/8yk1oudXmEV876H8JxopA61IWIwrDhJRNPll0YlpZbu+uSUNs9BWIDtTda8xWT0egAfsqjAXc6GhVjsyH1agKpvLiKRXWteXpQmP0OO2besLFf0qM9stKX681+A7MWSxthdZnzfwxAm9b+S6g6va2PWNG2uueZutTXvI7bu+s2m/g9jL6Ya2BjhZbZLmT9MQ07oCe3IQ72VTL1C279RIRPpBsZVdQ5GMySiulTN6P2eJLr0Cu5ngi/kcfCXkGz1Ypgv8f7GbtN1cK3QFJxhypIoa9uzV+PgE+KNAe1H1nAtiUoMPnYbeUe6rS6DsDxw3FZBeUXWQIDAQAB",
+ "permissions": ["tabs", "nativeMessaging", "bookmarks", "history", "downloads", "search"],
+ "background": {"service_worker": "fundo.js"}
+}

@@ -1,0 +1,49 @@
+#!/usr/bin/python3
+"""Ponte entre o Chromium (mensagens da extensão, por stdin e stdout) e a barra do raspOS (um socket do usuário).
+O Chromium abre e fecha este programa; se a interface reiniciar, a ponte espera e conecta de novo."""
+import json
+import os
+import socket
+import struct
+import sys
+import threading
+import time
+
+SOQUETE = os.path.expanduser("~/.cache/raspos-navegador.sock")
+barra = None  # conexão atual com a interface
+
+
+def para_chromium(texto):
+    d = texto.encode()
+    sys.stdout.buffer.write(struct.pack("=I", len(d)) + d)
+    sys.stdout.buffer.flush()
+
+
+def do_chromium():
+    while True:
+        n = sys.stdin.buffer.read(4)
+        if len(n) < 4:
+            os._exit(0)  # o Chromium fechou
+        d = sys.stdin.buffer.read(struct.unpack("=I", n)[0])
+        try:
+            if barra:
+                barra.sendall(json.dumps(json.loads(d)).encode() + b"\n")
+        except (OSError, ValueError):
+            pass
+
+
+threading.Thread(target=do_chromium, daemon=True).start()
+while True:
+    s = socket.socket(socket.AF_UNIX)
+    try:
+        s.connect(SOQUETE)
+        barra = s
+        para_chromium('{"faz": "estado"}')
+        with s.makefile(encoding="utf-8") as linhas:
+            for linha in linhas:
+                para_chromium(linha.strip())
+    except OSError:
+        pass
+    barra = None
+    s.close()
+    time.sleep(2)

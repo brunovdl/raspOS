@@ -176,7 +176,20 @@ No Windows, na pasta deste repositório:
 
 A tela do Pi abre no navegador, com mouse e teclado. Na primeira vez ele pergunta o IP; para trocar, `.\tela 192.168.0.10`. A imagem passa por um túnel SSH (usa a chave `~/.ssh/raspos`, se existir, ou pede a senha do root) e nenhuma porta nova fica aberta na rede.
 
-## Bloqueio de anúncios
+## Internet
+
+| ![Página](docs/telas/22-internet.png)<br>Página | ![Endereço](docs/telas/70-internet-endereco.png)<br>Endereço |
+| :---: | :---: |
+| ![Abas](docs/telas/71-internet-abas.png)<br>Abas | ![Menu](docs/telas/72-internet-menu.png)<br>Menu |
+
+A Internet é o Chromium com uma barra feita para o toque: voltar, endereço, abas e menu tomam o lugar dos ícones da barra do raspOS, e a página fica com 282 dos 320 pontos de altura (eram 212).
+
+- O campo de endereço também pesquisa e sugere os favoritos e o histórico.
+- Para senhas salvas, configurações e o resto do Chromium: menu > **Mostrar a barra completa do Chromium**. A setinha na barra do raspOS volta para a fina.
+- Janelas que um site abre à parte (como as de login) e as anônimas mostram a barra do próprio Chromium.
+- Por dentro: uma extensão (`/usr/local/share/raspos/navegador`) conversa com a interface por um socket só do usuário, em `~/.cache`. Nenhuma porta de rede é aberta.
+
+### Bloqueio de anúncios
 A Internet (Chromium) bloqueia anúncios e rastreadores, que são o que mais pesa nos sites. No Pi 3B+, a página inicial de um portal de notícias passou de não terminar em 45 segundos para abrir em 11 a 19, e a rolagem foi de 5 para mais de 30 quadros por segundo.
 
 - Se um site não funcionar ou pedir para liberar os anúncios, desligue em **Ajustes > Bloquear anúncios na Internet**, feche a Internet e abra de novo.

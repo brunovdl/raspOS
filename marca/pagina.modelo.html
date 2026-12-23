@@ -147,7 +147,7 @@ nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:clamp(20px,3vw,40px)}na
 
 <section id="dia"><div><h2>O dia a dia cabe em 480 por 320</h2><p>Navegador, texto, terminal, calculadora, som e Wi-Fi, com alvos grandes para o dedo e teclado virtual. O navegador bloqueia anúncios, e os sites pesados abrem mais rápido. Os ajustes ficam no menu do logo, e a tela inicial, só com os seus apps.</p></div>
 <div class="duo"><figure><div class="tela"><img src="docs/telas/16-abertos.png" alt="Lista de apps abertos com ícone, nome e botão de fechar" style="animation:none"></div><figcaption><b>Apps abertos</b>Toque no nome para voltar ao app ou no ✕ para fechar</figcaption></figure>
-<figure><div class="tela"><img src="docs/telas/22-internet.png" alt="Navegador aberto, com uso do sistema na barra" style="animation:none"></div><figcaption><b>Barra sempre à vista</b>Processador, temperatura e memória em tempo real</figcaption></figure>
+<figure><div class="tela"><img src="docs/telas/22-internet.png" alt="Navegador aberto, com voltar, endereço, abas e menu na barra do raspOS" style="animation:none"></div><figcaption><b>Internet com mais página</b>O endereço, as abas e o menu cabem na barra do raspOS</figcaption></figure>
 <figure><div class="tela"><img src="docs/telas/05-som.png" alt="Balão do volume aberto sobre a tela inicial, com os botões − e +" style="animation:none"></div><figcaption><b>Volume num toque</b>O ícone de som abre um balão com − e +, que some sozinho</figcaption></figure>
 <figure><div class="tela"><img src="docs/telas/27-personalizar.png" alt="Tela inicial em modo de edição, com os botões Mover, Retirar, Adicionar e Pronto" style="animation:none"></div><figcaption><b>Do seu jeito</b>Segure um ícone para mover, retirar ou trazer de volta</figcaption></figure></div></section>
 
@@ -180,7 +180,7 @@ const G=[["Início e janelas",[["01-inicio","Tela inicial"],["31-menu","Menu do 
 ["Email",[["54-email","Entrada"],["55-email-mensagem","Mensagem com anexo"],["56-email-menu","Menu ao segurar uma mensagem"],["57-email-escrever","Escrever"],["58-email-conectar","Conectar o Gmail"]]],
 ["Casa",[["29-casa","Casa"],["30-casa-comodo","Cômodo e velocidade do ventilador"],["59-casa-tv","Controle da TV"],["60-casa-rotinas","Rotinas"],["61-casa-rotina","Editar uma rotina"]]],
 ["RaspOStore",[["20-loja","Loja de apps"],["25-loja-categoria","Categoria"],["26-loja-app","Página do app"],["34-loja-instalando","Instalando um app"]]],
-["Programas",[["22-internet","Internet"],["12-terminal","Terminal"],["14-texto","Texto"],["15-calc","Calculadora"],["17-tarefas","Tarefas"]]]];
+["Programas",[["22-internet","Internet"],["70-internet-endereco","Endereço e sugestões"],["71-internet-abas","Abas"],["72-internet-menu","Menu da Internet"],["12-terminal","Terminal"],["14-texto","Texto"],["15-calc","Calculadora"],["17-tarefas","Tarefas"]]]];
 document.getElementById("telas").innerHTML=G.map(([g,l])=>`<h3>${g}</h3><div class="grade">${l.map(([a,n,o])=>`<figure><img src="docs/telas/${a}.png" loading="lazy" alt="Tela ${n}" width="480" height="320"><figcaption><b>${n}</b>${o?`<span class="obs">${o}</span>`:""}</figcaption></figure>`).join("")}</div>`).join("");
 /* Simulação do raspOS com telas reais capturadas no Pi: áreas de toque e um passeio automático */
 const X=[455,0,25,32,"inicio"],XL=[438,38,42,26,"inicio"],LOGO=[0,0,40,34,"menu"],LUME=[44,0,40,34,"lume"],CARTA=[284,0,50,34,"email"];

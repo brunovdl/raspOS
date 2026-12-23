@@ -1,0 +1,7 @@
+{
+ "name": "raspos.navegador",
+ "description": "Liga o Chromium à barra do raspOS",
+ "path": "/usr/local/bin/raspos-navegador-ponte",
+ "type": "stdio",
+ "allowed_origins": ["chrome-extension://njbomhcglapiannpiggmingebmojnfee/"]
+}
