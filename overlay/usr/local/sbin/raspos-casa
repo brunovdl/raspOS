@@ -31,6 +31,7 @@ import threading
 import time
 import unicodedata
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, "/usr/local/lib/raspos")
@@ -139,6 +140,19 @@ def montar_comodos(aparelhos):
     return comodos
 
 
+def atualizar_comodo(antigo, novo, ids):
+    """Nomes e ajustes feitos à mão continuam valendo, menos os de um aparelho que foi trocado e não existe mais."""
+    if not antigo:
+        return novo
+    c = dict(antigo)
+    for tipo in ("luz", "ventilador"):
+        if c.get(tipo) and c[tipo].get("aparelho") not in ids:
+            c.pop(tipo)
+            if novo.get(tipo):
+                c[tipo] = novo[tipo]
+    return c if c.get("luz") or c.get("ventilador") else novo
+
+
 def conectar(regiao, chave, segredo):
     """Baixa da nuvem Tuya os aparelhos (com as chaves locais) e monta os cômodos. Devolve (ok, texto)."""
     import tinytuya
@@ -159,8 +173,8 @@ def conectar(regiao, chave, segredo):
     gravar(APARELHOS, lista, privado=True)
     antigos = {c["id"]: c for c in ler(CASA, {}).get("comodos", [])}
     novos = montar_comodos(lista)
-    # Nomes e ajustes feitos à mão continuam valendo
-    gravar(CASA, {"comodos": [antigos.get(c["id"], c) for c in novos]})
+    ids = {a["id"] for a in lista}
+    gravar(CASA, {"comodos": [atualizar_comodo(antigos.get(c["id"]), c, ids) for c in novos]})
     return True, f"{len(lista)} aparelhos e {len(novos)} cômodos encontrados."
 
 
@@ -176,6 +190,21 @@ def explicar(erro):
 
 
 # Serviço
+CONFIRMA = 5  # segundos para o interruptor confirmar um comando
+
+
+class Envio:
+    """Um comando a caminho do interruptor. ok só vira verdadeiro quando ele confirma."""
+
+    def __init__(self, dps):
+        self.dps, self.ok, self.pronto = dps, False, threading.Event()
+        self.ate = time.monotonic() + CONFIRMA + 1  # depois disso não é mais enviado
+
+    def fim(self, ok):
+        self.ok = ok
+        self.pronto.set()
+
+
 class Aparelho(threading.Thread):
     """Uma conexão aberta com um interruptor: recebe o que muda e envia os comandos."""
 
@@ -187,15 +216,20 @@ class Aparelho(threading.Thread):
         self.fila = queue.Queue()
         self.dev = None
         self.tentativas = 0
+        self.parado = threading.Event()
+
+    def parar(self):
+        """Encerra a conexão: o aparelho foi trocado por outro com a chave nova."""
+        self.parado.set()
 
     def run(self):
         import tinytuya
         espera = 2
-        while True:
+        while not self.parado.is_set():
             ip = self.info.get("ip") or self.casa.ip.get(self.id)
             if not ip:
                 self.casa.procurar()
-                time.sleep(espera)
+                self.parado.wait(espera)
                 espera = min(espera * 2, 60)
                 continue
             try:
@@ -213,13 +247,9 @@ class Aparelho(threading.Thread):
                 self.atualizar(r.get("dps", {}), True)
                 espera, ultimo = 2, time.time()
                 self.info["version"] = d.version
-                while True:
+                while not self.parado.is_set():
                     try:
-                        dps = self.fila.get_nowait()
-                        dps = {k: str(v) if isinstance(self.dps.get(k), str) and not isinstance(v, (bool, str)) else v
-                               for k, v in dps.items()}
-                        d.set_multiple_values(dps, nowait=True)
-                        self.atualizar(dps)  # mostra na hora; o interruptor confirma em seguida
+                        self.entregar(d, self.fila.get_nowait())
                     except queue.Empty:
                         pass
                     if time.time() - ultimo > 9:
@@ -232,8 +262,9 @@ class Aparelho(threading.Thread):
                         self.atualizar(r["dps"], True)
             except Exception as e:  # noqa: BLE001 - rede caiu, aparelho desligado, IP mudou
                 self.online = False
-                while not self.fila.empty():  # um pedido velho não pode disparar quando a rede voltar
-                    self.fila.get_nowait()
+                self.esvaziar()
+                if self.parado.is_set():
+                    break
                 print(f"{self.info.get('name')}: {e}", flush=True)
                 self.casa.mudou()
                 try:
@@ -243,8 +274,58 @@ class Aparelho(threading.Thread):
                 self.tentativas += 1
                 if self.tentativas % 3 == 0:  # tentou as três versões: talvez o IP tenha mudado
                     self.casa.ip.pop(self.id, None)
-                time.sleep(espera)
+                self.parado.wait(espera)
                 espera = min(espera * 2, 60)
+        self.online = False
+        self.esvaziar()
+        try:
+            self.dev and self.dev.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+    def esvaziar(self):
+        """Um pedido velho não pode disparar quando a rede voltar."""
+        while not self.fila.empty():
+            self.fila.get_nowait().fim(False)
+
+    def entregar(self, d, e):
+        """Envia um comando e espera o interruptor confirmar. Sem nenhuma resposta, a conexão é dada como perdida."""
+        if time.monotonic() > e.ate:
+            return e.fim(False)
+        dps = {k: str(v) if isinstance(self.dps.get(k), str) and not isinstance(v, (bool, str)) else v for k, v in e.dps.items()}
+        antes = {k: self.dps.get(k) for k in dps}
+        self.atualizar(dps)  # mostra na hora; se não for confirmado, volta
+        try:
+            r = d.set_multiple_values(dps, nowait=True)
+            if r and "Error" in r:
+                raise OSError(r["Error"])
+            inicio, vistos, respondeu, perguntou = time.monotonic(), {}, False, False
+            while time.monotonic() - inicio < CONFIRMA:
+                r = d.receive()
+                if r and "Error" in r:
+                    raise OSError(r["Error"])
+                recebidas = d.raw_recv or []
+                respondeu = respondeu or bool(recebidas)
+                if r and r.get("dps"):
+                    novos = {str(k): v for k, v in r["dps"].items()}
+                    vistos.update(novos)
+                    self.atualizar({k: v for k, v in novos.items() if k not in dps or v == dps[k]})
+                # 7 e 13 são a resposta do interruptor ao próprio comando
+                if any(getattr(m, "cmd", None) in (7, 13) and not getattr(m, "retcode", 0) for m in recebidas) or \
+                        all(k in vistos and vistos[k] == v for k, v in dps.items()):
+                    return e.fim(True)
+                if not perguntou and time.monotonic() - inicio > 1.5:  # há os que só contam quando alguém pergunta
+                    perguntou = True
+                    d.status(nowait=True)
+            self.atualizar({**{k: v for k, v in antes.items() if v is not None}, **{k: vistos[k] for k in dps if k in vistos}})
+            e.fim(False)
+            if not respondeu:
+                raise OSError("o interruptor não confirmou o comando")
+        except Exception:
+            self.atualizar({k: v for k, v in antes.items() if v is not None})
+            raise
+        finally:
+            e.pronto.is_set() or e.fim(False)
 
     def atualizar(self, dps, online=None):
         mudou = False
@@ -258,10 +339,12 @@ class Aparelho(threading.Thread):
             self.casa.mudou()
 
     def enviar(self, dps):
+        """Verdadeiro só quando o interruptor confirmou."""
         if not self.online:
             return False
-        self.fila.put({str(k): v for k, v in dps.items()})
-        return True
+        e = Envio({str(k): v for k, v in dps.items()})
+        self.fila.put(e)
+        return e.pronto.wait(2 * CONFIRMA + 2) and e.ok
 
 
 # Rotinas: {"id", "nome", "hora": "HH:MM", "dias": [seg..dom], "ativa", "acoes": {alvo: valor}}
@@ -371,8 +454,12 @@ class Casa:
         self.carregar()
 
     def carregar(self):
-        for a in self.aparelhos.values():
-            a.info = {**a.info, "key": ""}  # a conexão antiga cai e não volta
+        antigos = list(self.aparelhos.values())
+        for a in antigos:
+            a.parar()
+        fim = time.monotonic() + 8  # muitos interruptores só aceitam uma conexão: a antiga sai antes de a nova entrar
+        for a in antigos:
+            a.join(max(0, fim - time.monotonic()))
         self.lista = ler(APARELHOS, [])
         self.comodos = ler(CASA, {}).get("comodos", [])
         self.aparelhos = {}
@@ -423,7 +510,6 @@ class Casa:
                     s.connect((ip, 6668))
                 except OSError:
                     pass
-        from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(48) as ex:
             list(ex.map(tocar, [f"{r}.{n}" for r in redes for n in range(1, 255)]))
         with open("/proc/net/arp") as f:
@@ -470,7 +556,7 @@ class Casa:
             return c["luz"]["online"] and c["luz"]["ligada"] == pedido["luz"]
         if "tv" in pedido:
             # Pergunta à TV: o estado guardado pode ter alguns segundos
-            return bool(self.tv.dados) and (self.tv.ver() == "on") == pedido["tv"]
+            return bool(self.tv.dados) and (self.tv.ver() == "on" if pedido["tv"] else self.tv.situacao() == "standby")
         if "ventilador" in pedido:
             return c["ventilador"]["online"] and c["ventilador"]["velocidade"] == pedido["ventilador"] and \
                 c["ventilador"]["ligado"] == (pedido["ventilador"] > 0)
@@ -480,16 +566,20 @@ class Casa:
         """Executa ações em vários aparelhos. Os sem conexão são tentados de novo por alguns segundos.
         feitos e sem_resposta, se vierem, recebem os comandos entregues e os que falharam."""
         faltam, fim = pedidos(acoes, self.comodos), time.time() + insistir
+
+        def tentar(p):
+            """None: já estava assim. Um aparelho com problema não impede os outros."""
+            try:
+                return None if self.igual(p) else self.comando(p)[0]
+            except Exception as e:  # noqa: BLE001
+                print("comando:", p, repr(e), flush=True)
+                return False
         while True:
-            restam = []
-            for p in faltam:
-                if self.igual(p):
-                    continue
-                if not self.comando(p)[0]:
-                    restam.append(p)
-                elif feitos is not None:
-                    feitos.append(p)
-            faltam = restam
+            with ThreadPoolExecutor(8) as ex:  # cada um espera a sua confirmação: em fila, a casa toda demoraria
+                deu = list(ex.map(tentar, faltam))
+            if feitos is not None:
+                feitos += [p for p, r in zip(faltam, deu) if r]
+            faltam = [p for p, r in zip(faltam, deu) if r is False]
             if not faltam or time.time() >= fim:
                 break
             time.sleep(10)
@@ -585,7 +675,7 @@ class Casa:
         if "tudo" in pedido or "luzes" in pedido or "ventiladores" in pedido:
             acoes = {"luzes": 0, "ventiladores": 0} if "tudo" in pedido else \
                 {k: 0 for k in ("luzes", "ventiladores") if k in pedido}
-            if "tudo" in pedido and self.tv.dados and self.tv.ligada:
+            if "tudo" in pedido and self.tv.dados:
                 acoes["tv"] = 0
             return self.varios(acoes)
         if "tv" in pedido:
@@ -597,7 +687,8 @@ class Casa:
         if not c:
             return False, "cômodo desconhecido"
         if "luz" in pedido and c.get("luz"):
-            if not self.aparelhos[c["luz"]["aparelho"]].enviar({c["luz"]["dp"]: bool(pedido["luz"])}):
+            a = self.aparelhos.get(c["luz"]["aparelho"])
+            if not a or not a.enviar({c["luz"]["dp"]: bool(pedido["luz"])}):
                 return False, f"{c['nome']} está sem conexão"
         if "ventilador" in pedido and c.get("ventilador"):
             v = c["ventilador"]
@@ -611,7 +702,8 @@ class Casa:
                 dps[v["velocidade"]] = v["desliga"]
             if not dps:
                 return False, "este ventilador não tem como ser desligado pela Casa"
-            if not self.aparelhos[v["aparelho"]].enviar(dps):
+            a = self.aparelhos.get(v["aparelho"])
+            if not a or not a.enviar(dps):
                 return False, f"{c['nome']} está sem conexão"
         return True, "ok"
 
@@ -631,7 +723,17 @@ def servico():
             except (BrokenPipeError, ConnectionResetError):
                 pass  # a tela fechou ou reiniciou antes da resposta
 
+        def de_fora(self):
+            """Um site aberto no navegador não pode mandar na Casa: só vale JSON direto para 127.0.0.1."""
+            if self.headers.get("Host") != f"127.0.0.1:{PORTA}" or self.headers.get("Origin") or (
+                    self.command == "POST" and self.headers.get("Content-Type") != "application/json"):
+                self.responder({"erro": "recusado"}, 403)
+                return True
+            return False
+
         def do_GET(self):
+            if self.de_fora():
+                return None
             if self.path == "/estado":
                 return self.responder(casa.estado())
             m = re.fullmatch(r"/esperar\?versao=(\d+)", self.path)
@@ -641,6 +743,8 @@ def servico():
             self.responder({"erro": "não encontrado"}, 404)
 
         def do_POST(self):
+            if self.de_fora():
+                return None
             try:
                 pedido = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
             except ValueError:

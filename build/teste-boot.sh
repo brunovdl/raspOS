@@ -11,6 +11,10 @@ case $1 in
 		mount -o ro,loop,offset=$((B_INI * 512)),sizelimit=$((B_TAM * 512)) /build/raspos.img /build/fat
 		cp /build/fat/kernel8.img /build/fat/bcm2710-rpi-3-b.dtb /build/
 		umount /build/fat
+		# O SSH so abre com outra senha: poe uma de teste no dietpi.txt, como faria quem prefere nao usar a tela
+		mount -o loop,offset=$((B_INI * 512)),sizelimit=$((B_TAM * 512)) /build/teste.img /build/fat
+		sed -i 's/^AUTO_SETUP_GLOBAL_PASSWORD=.*/AUTO_SETUP_GLOBAL_PASSWORD=senha-de-teste/' /build/fat/dietpi.txt
+		umount /build/fat
 		sh /w/build/dtb-emulador.sh;&
 	religar)
 		ID=$(sfdisk --disk-id /build/teste.img)

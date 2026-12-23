@@ -10,6 +10,7 @@ import subprocess
 import sys
 import threading
 import time
+import types
 import urllib.parse
 
 import gi
@@ -283,7 +284,10 @@ class Janela(Gtk.ApplicationWindow):
 
     def fechando(self, *_a):
         """Fechar no meio dos segundos de desfazer: a ação vale."""
-        self.guardar_escrita()
+        if not self.guardar_escrita():
+            self.abrir_folha("Não consegui guardar a mensagem", ("Voltar à mensagem", None, None, "principal"),
+                             detalhe="Estou sem conexão e sem espaço no aparelho. Para sair mesmo assim, volte e escolha Descartar.")
+            return True
         self.hide()
         while Gtk.events_pending():
             Gtk.main_iteration()
@@ -680,6 +684,30 @@ class Janela(Gtk.ApplicationWindow):
             anexos=[(a["nome"], a["tipo"], correio.conteudo(a["parte"])) for a in msg.anexos], origem=m),
             lambda e: vez == self.vez and (self.voltar_lista(), self.avisar(str(e))))
 
+    def oferecer_escrita(self):
+        """O app fechou sem conseguir guardar uma mensagem no provedor: ela ficou no aparelho."""
+        l = [x for x in correio.escritas() if x["conta"] in self.contas]
+        if l and not self.rascunho:
+            d = l[-1]
+            nome = d["assunto"] or d["para"] or "sem assunto"
+            self.abrir_folha("Continuar a mensagem?", ("Descartar", "user-trash-symbolic", lambda: correio.apagar_escrita(d["id"]), "perigo"),
+                             ("Continuar", "document-edit-symbolic", lambda: self.continuar_escrita(d), "principal"), ("Depois", None, None),
+                             detalhe=f"“{nome[:80]}” ainda não foi enviada e está guardada só neste aparelho.")
+
+    def continuar_escrita(self, d):
+        d = correio.abrir_escrita(d)
+        resposta = d["resposta"] and (d["resposta"]["m"], types.SimpleNamespace(id=d["resposta"]["id"], referencias=d["resposta"]["referencias"]))
+        self.escrever(self.contas[d["conta"]], d["para"], d["cc"], d["assunto"], d["texto"], resposta, d["anexos"], d["origem"])
+        self.rascunho.update(local=d["id"], inicio=None)  # sair pergunta sempre: ela só existe aqui
+
+    @staticmethod
+    def tirar_escrita(r):
+        if r.get("local"):
+            try:
+                correio.apagar_escrita(r.pop("local"))
+            except OSError as e:
+                print("escrita:", e, flush=True)
+
     def escrever(self, conta=None, para="", cc="", assunto="", texto="", resposta=None, anexos=(), origem=None):
         if not self.contas:
             return self.escolher_provedor()
@@ -799,6 +827,7 @@ class Janela(Gtk.ApplicationWindow):
 
         def foi(aviso):
             r["enviando"] = False
+            self.tirar_escrita(r)
             if self.rascunho is r:
                 self.rascunho = None
                 self.voltar_lista()
@@ -828,12 +857,16 @@ class Janela(Gtk.ApplicationWindow):
         if r.get("enviando"):
             return self.avisar("Enviando. Espere terminar.")
 
-        def descartar():
+        def sair():
             self.rascunho = None
             self.voltar_lista()
 
+        def descartar():
+            self.tirar_escrita(r)
+            sair()
+
         def salvar():
-            descartar()
+            sair()
             self.salvar_rascunho(r)
         if self.escrito(r) == r["inicio"]:
             return descartar()
@@ -843,30 +876,55 @@ class Janela(Gtk.ApplicationWindow):
 
     def salvar_rascunho(self, r):
         m = self.montar(r, rascunho=True)
+        self.guardar_aqui(r)
 
         def guardado(_r):
             self.avisar("Guardada em Rascunhos.")
+            self.tirar_escrita(r)
             self.tirar_rascunho(r)
         self.rodar(lambda: r["conta"].guardar_em("rascunhos", m, "(\\Draft \\Seen)"), guardado,
-                   lambda e: self.abrir_folha("O rascunho não foi guardado", ("Descartar", None, None, "perigo"),
+                   lambda e: self.abrir_folha("O rascunho não foi guardado", ("Descartar", None, lambda: self.tirar_escrita(r), "perigo"),
                                               ("Voltar à mensagem", None, lambda: self.retomar(r), "principal"), detalhe=str(e)))
 
     def retomar(self, r):
         self.rascunho = r
         self.voltar_a_escrever(r)
 
+    def guardar_aqui(self, r):
+        """Cópia da mensagem neste aparelho, até ela ser enviada, guardada no provedor ou descartada."""
+        para, cc, assunto, texto, _ = self.escrito(r)
+        x = r["resposta"]
+        try:
+            r["local"] = correio.guardar_escrita({
+                "id": r.get("local"), "conta": r["conta"].id, "para": para, "cc": cc, "assunto": assunto, "texto": texto, "anexos": r["anexos"],
+                "origem": r["origem"], "resposta": x and {"m": x[0], "id": x[1].id, "referencias": x[1].referencias}})
+            return True
+        except (OSError, TypeError, ValueError) as e:
+            print("escrita:", repr(e), flush=True)
+            return False
+
     def guardar_escrita(self):
-        """Fechar o app no meio de uma mensagem guarda o rascunho."""
+        """Fechar o app no meio de uma mensagem guarda o rascunho: primeiro no aparelho, depois no provedor.
+        Falso se não deu em nenhum dos dois."""
         r, self.rascunho = self.rascunho, None
         if r and not r.get("enviando") and self.escrito(r) != r["inicio"]:
+            aqui, la = self.guardar_aqui(r), False
             try:
                 r["conta"].guardar_em("rascunhos", self.montar(r, rascunho=True), "(\\Draft \\Seen)")
+                la = True
+                self.tirar_escrita(r)
                 if r["origem"]:
                     r["conta"].excluir_de_vez(r["origem"]["pasta"], [r["origem"]["uid"]])
-            except Exception as e:  # noqa: BLE001 — fechando: não há mais tela para avisar
+            except Exception as e:  # noqa: BLE001 — a cópia do aparelho aparece na próxima abertura
                 print("rascunho:", correio.explicar(e), flush=True)
+            if not aqui and not la:
+                self.rascunho = r
+                return False
+        if r and r.get("enviando"):
+            self.guardar_aqui(r)  # se o envio falhar, não haverá mais tela para avisar
         while r and r.get("enviando"):  # deixa o envio em andamento terminar
             Gtk.main_iteration()
+        return True
 
     # Escolher um arquivo para anexar
     def escolher_anexo(self, r, pasta=CASA):
@@ -1115,6 +1173,7 @@ class App(Gtk.Application):
 
     def do_command_line(self, linha):
         j = self.get_active_window()
+        nova = not j
         if not j:
             css = Gtk.CssProvider()
             css.load_from_data(CSS)
@@ -1125,6 +1184,8 @@ class App(Gtk.Application):
         j.present()
         if url and not j.rascunho:
             j.mailto(url)
+        elif nova:
+            j.oferecer_escrita()
         return 0
 
 

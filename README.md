@@ -38,7 +38,7 @@ Todas as telas estão no [site](https://brunovdl.github.io/raspOS/#todas), que t
 3. Selecione o arquivo e o cartão (8 GB ou mais) e grave, sem personalizar. Tudo o que estiver no cartão é apagado.
 4. Coloque o cartão no Pi, ligue e toque nos alvos para calibrar.
 
-Usuário e senha iniciais: `dietpi` / `dietpi`. O SSH vem ligado: troque a senha em **Ajustes** antes de usar em rede pública.
+Usuário e senha iniciais: `dietpi` / `dietpi`. A tela pede uma senha nova na primeira vez, e o SSH só abre depois da troca. Sem usar a tela: antes do primeiro boot, coloque a sua senha em `AUTO_SETUP_GLOBAL_PASSWORD=`, no `dietpi.txt` do cartão.
 Tela em branco ou com cores erradas: veja o [LEIA-ME.txt](build/LEIA-ME.txt), que também fica no cartão.
 
 ## Atualizar um aparelho

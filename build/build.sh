@@ -56,6 +56,9 @@ passo 'Instalando o pacote raspOS'
 bash /w/build/pacote.sh "$R/tmp"
 $A install -y --no-install-recommends "$R"/tmp/raspos_*_all.deb
 
+# A senha inicial e publica: o SSH so abre depois que ela for trocada (raspos-ctl ssh-liberado)
+touch "$R/etc/raspos-ssh-aguarda"
+
 passo 'Overlay para telas IPS (cores invertidas)'
 # Igual ao piscreen do kernel, com o comando 0x21 (display inversion on) antes de ligar a tela
 dtc -q -I dtb -O dts -o /build/ips.dts "$R/boot/firmware/overlays/piscreen.dtbo"

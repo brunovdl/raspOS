@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 bash build/teste-boot.sh ligar
-S=(sshpass -p dietpi ssh -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=20 root@127.0.0.1)
+S=(sshpass -p senha-de-teste ssh -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=20 root@127.0.0.1)
 foto(){ echo 'screendump /build/teste.png -f png' | socat - unix:/build/mon > /dev/null || :; }
 conferir='
 [ "$(cat /boot/dietpi/.install_stage)" = 2 ] || { echo "esperando o primeiro boot"; exit 1; }
@@ -25,5 +25,6 @@ n=$(dpkg-query -W -f "\${Version}" raspos); echo "raspOS $n"
 t=$(runuser -u dietpi -- /boot/dietpi/dietpi-software list --machine-readable | wc -l); echo "catalogo: $t apps"; [ "$t" -gt 150 ]
 runuser -u dietpi -- sudo -n /usr/local/sbin/raspos-ctl tela | grep -qx "gpio 90"
 locale | grep -q LANG=pt_BR.UTF-8
+[ ! -e /etc/raspos-ssh-aguarda ] && [ "$(/usr/local/sbin/raspos-ctl senha-inicial)" = nao ]
 [ "$(hostname)" = raspOS ]; df -h / | tail -1; systemctl --failed --no-legend || :'
 echo quit | socat - unix:/build/mon > /dev/null || :

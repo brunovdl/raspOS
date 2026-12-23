@@ -18,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 INFO, CONTROLE, UPNP = 8001, 8002, 9197
 A_CADA = 10  # segundos entre as consultas de ligada ou desligada
+DUVIDA = 300  # segundos: ligada há menos que isso e muda de repente, a TV pode ter só perdido a rede
 APPS = {"netflix": ("3201907018807", "11101200001"), "youtube": ("111299001912",),
         "prime": ("3201910019365", "3201512006785")}
 
@@ -211,6 +212,8 @@ class TV:
         self.dados, self.guardar, self.mudou = dados or {}, guardar, mudou
         self.ligada, self.som, self.aviso = False, None, ""
         self.previsto = (None, 0)  # estado pedido há pouco: a TV demora a contar que mudou
+        self.vista = ("standby", 0)  # última resposta dela e quando
+        self.procurada = None        # quando foi a última busca na rede; None depois que ela responde
         self.fila, self.canal, self.usado = queue.Queue(), None, 0
         self.trava, self.energia = threading.Lock(), threading.Lock()
         threading.Thread(target=self.acompanhar, daemon=True).start()
@@ -231,12 +234,33 @@ class TV:
     def ver(self):
         """'on', 'standby' ou None (não responde)."""
         d = info(self.dados["ip"]) if self.dados else None
-        return None if d is None else str(d.get("PowerState") or "on").lower()
+        if d is None:
+            return None
+        estado = str(d.get("PowerState") or "on").lower()
+        self.procurada = None
+        if estado != "on" or self.previsto[0] is not False:  # desligando, ela ainda diz "on" por alguns segundos
+            self.vista = (estado, time.monotonic())
+        return estado
+
+    def situacao(self):
+        """'on', 'standby' ou None (sumiu e não dá para saber). Uma TV desligada costuma parar de responder, mas
+        o roteador também pode ter dado outro endereço a ela: procura antes de decidir."""
+        if not self.dados:
+            return "standby"
+        estado = self.ver()
+        if estado is None and (self.procurada is None or time.monotonic() - self.procurada > DUVIDA):
+            self.procurada = time.monotonic()
+            self.reencontrar()
+            estado = self.ver()
+        if estado is None:
+            return None if self.vista[0] == "on" and time.monotonic() - self.vista[1] < DUVIDA else "standby"
+        return "on" if estado == "on" else "standby"
 
     def conferir(self):
         if not self.dados:
             return self.trocar(ligada=False, som=None)
-        ligada = self.ver() == "on"
+        # Sumiu ligada: procura uma vez na rede. Nas outras vezes só pergunta, para não varrer a rede à toa
+        ligada = (self.situacao() if self.vista[0] == "on" and self.procurada is None else self.ver()) == "on"
         valor, ate = self.previsto
         if valor is not None and time.time() < ate and ligada != valor:
             ligada = valor
@@ -260,13 +284,16 @@ class TV:
             valor, ate = self.previsto
             if valor == ligar and time.time() < ate:
                 return True, "ok"
-            agora = self.ver()
+            agora = self.ver() if ligar else self.situacao()
+            if agora is None and not ligar:
+                return False, "a TV não respondeu"
             if ligar == (agora == "on") and not (valor is not None and time.time() < ate):
                 self.trocar(ligada=ligar)
                 return True, "ok"
             if not ligar:
                 self.apertar("KEY_POWER")
                 self.previsto = (False, time.time() + 25)
+                self.vista = ("standby", time.monotonic())
                 self.trocar(ligada=False, som=None)
                 return True, "ok"
             saindo = valor is False and time.time() < ate  # ainda desligando: responde "ligada" por alguns segundos
@@ -290,10 +317,12 @@ class TV:
     def reencontrar(self):
         """O roteador pode ter dado outro endereço: procura pelo MAC."""
         macs = set(self.dados.get("macs", []))
-        if not macs:
-            return
-        varrer()
-        ip = next((i for i, m in vizinhos().items() if m in macs), None)
+        if macs:
+            varrer()
+            ip = next((i for i, m in vizinhos().items() if m in macs), None)
+        else:
+            iguais = [t["ip"] for t in procurar() if (t["nome"], t["modelo"]) == (self.dados["nome"], self.dados.get("modelo"))]
+            ip = iguais[0] if len(iguais) == 1 else None
         if ip and ip != self.dados["ip"]:
             self.fechar()
             self.dados = {**self.dados, "ip": ip}

@@ -150,6 +150,22 @@ def copiar(de, para, avancou):
         pass  # pendrive FAT não guarda permissões
 
 
+PROVISORIO = ".raspos-copiando-"
+
+
+def limpar_provisorios(pasta):
+    """Restos de uma cópia cortada por falta de luz. O original nunca é apagado antes de a cópia ter o nome certo."""
+    try:
+        restos = [e.path for e in os.scandir(pasta) if e.name.startswith(PROVISORIO)]
+    except OSError:
+        return
+    for r in restos:
+        try:
+            apagar(r)
+        except OSError as e:
+            print("resto de cópia:", e, flush=True)
+
+
 def transferir(de, pasta, mover, avancou):
     """Copia ou move para a pasta e devolve o caminho novo. Só apaga a origem depois da cópia completa."""
     if (os.path.realpath(pasta) + "/").startswith(os.path.realpath(de) + "/") and not os.path.islink(de):
@@ -164,13 +180,18 @@ def transferir(de, pasta, mover, avancou):
         except OSError as e:
             if e.errno != errno.EXDEV:
                 raise
+    # Com nome provisório e escondido até terminar: uma cópia pela metade nunca parece pronta
+    provisorio = os.path.join(pasta, f"{PROVISORIO}{os.getpid()}-{time.time_ns()}")
     try:
-        copiar(de, para, avancou)
+        copiar(de, provisorio, avancou)
+        para = nome_livre(pasta, os.path.basename(de))
+        os.rename(provisorio, para)
     except BaseException:
-        if os.path.lexists(para):
-            apagar(para)
+        if os.path.lexists(provisorio):
+            apagar(provisorio)
         raise
     if mover:
+        os.sync()  # o nome novo precisa estar no disco antes de a origem sumir
         apagar(de)
     return para
 
@@ -247,6 +268,8 @@ class Janela(Gtk.ApplicationWindow):
         self.folha.connect("button-press-event", lambda *_a: True)
         self.sombra.add(self.folha)
         camadas.add_overlay(self.sombra)
+        self.parar, self.sair_no_fim = threading.Event(), False
+        self.connect("delete-event", self.fechando)
         self.connect("key-press-event", lambda _w, e: e.keyval == Gdk.KEY_Escape and self.fechar_folha())
         self.show_all()
         self.sombra.hide()
@@ -535,9 +558,22 @@ class Janela(Gtk.ApplicationWindow):
             ("Nova pasta", "folder-new-symbolic", self.nova_pasta),
             ("Marcar vários", "object-select-symbolic", (lambda: self.marcar([])) if self.itens else None)))
 
-    def perguntar(self, texto, sim, acao):
+    def fechando(self, *_a):
+        """Fechar no meio de uma cópia pergunta antes: ela pararia junto com o app."""
+        if not self.trabalho:
+            return False
+
+        def sair():
+            if not self.trabalho:  # terminou enquanto a pergunta estava na tela
+                return self.destroy()
+            self.sair_no_fim = True
+            self.parar.set()
+        self.perguntar("Ainda não terminei. Fechar agora cancela o que está em andamento.", "Parar e fechar", sair, "Continuar")
+        return True
+
+    def perguntar(self, texto, sim, acao, nao="Cancelar"):
         linha = Gtk.Box(spacing=8, homogeneous=True)
-        linha.pack_start(botao("Cancelar", self.fechar_folha), True, True, 0)
+        linha.pack_start(botao(nao, self.fechar_folha), True, True, 0)
         linha.pack_start(botao(sim, lambda: (self.fechar_folha(), acao()), "perigo"), True, True, 0)
         self.mostrar_folha(rotulo(texto), linha)
 
@@ -624,7 +660,8 @@ class Janela(Gtk.ApplicationWindow):
         """Roda tarefa(avancou) fora da interface, com barra e Cancelar. depois(resultado, erro) volta para a tela."""
         if self.trabalho:
             return self.avisar("Espere terminar o que já está em andamento.")
-        self.trabalho, parar, feito, total = True, threading.Event(), [0], [0]
+        self.trabalho, feito, total = True, [0], [0]
+        parar = self.parar = threading.Event()
         self.limpar(self.rodape)
         barra = Gtk.ProgressBar(valign=Gtk.Align.CENTER)
         self.rodape.pack_start(rotulo(texto, "fraco"), False, False, 4)
@@ -655,6 +692,9 @@ class Janela(Gtk.ApplicationWindow):
 
             def fim():
                 self.trabalho = False
+                if self.sair_no_fim:
+                    self.destroy()
+                    return False
                 self.situacao()
                 depois(resultado, erro)
                 return False
@@ -666,6 +706,7 @@ class Janela(Gtk.ApplicationWindow):
         feitos = []
 
         def tarefa(avancou, total):
+            limpar_provisorios(pasta)
             total[0] = sum(medir(c) for c in origem)
             for c in origem:
                 feitos.append((c, transferir(c, pasta, mover, avancou)))

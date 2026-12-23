@@ -705,6 +705,43 @@ class Energia(Pagina):
                  botao("Cancelar", self.destroy))
 
 
+class Senha(Pagina):
+    """Primeira vez que o aparelho liga: a senha inicial é pública, então pede uma nova."""
+
+    def __init__(self):
+        super().__init__("Crie uma senha")
+        self.connect("destroy", lambda _w: teclado("Hide"))
+        self.pedir()
+
+    def pedir(self, aviso=None):
+        self.limpar()
+        campo = Gtk.Entry(placeholder_text="Nova senha (6 ou mais caracteres)")
+        campo.connect("button-press-event", lambda *_a: teclado("Show"))
+        campo.connect("activate", lambda _e: self.trocar(campo.get_text()))
+        linha = Gtk.Box(spacing=8, homogeneous=True)
+        linha.pack_start(botao("Agora não", self.depois), True, True, 0)
+        linha.pack_start(botao("Criar", lambda: self.trocar(campo.get_text()), "acao", "principal"), True, True, 0)
+        self.por(*([rotulo(aviso, "aviso")] if aviso else []),
+                 rotulo("A senha deste aparelho ainda é a inicial, que qualquer pessoa conhece. Crie a sua, com 6 ou mais "
+                        "caracteres, para proteger o acesso pela rede (SSH).", "fraco"), campo, linha)
+
+    def trocar(self, senha):
+        ok, texto = ctl("senha", entrada=senha + "\n")
+        if not ok:
+            return self.pedir(texto)
+        teclado("Hide")
+        self.limpar()
+        self.por(rotulo("Senha criada. Vale para os usuários root e dietpi."), botao("Pronto", self.destroy, "acao", "principal"))
+
+    def depois(self):
+        open(SEM_SENHA, "w").close()
+        teclado("Hide")
+        self.limpar()
+        self.por(rotulo("Tudo bem. Quando quiser, use Ajustes > Trocar senha do sistema. "
+                        "Num aparelho novo, o acesso por SSH fica desligado até lá."),
+                 botao("Entendi", self.destroy, "acao", "principal"))
+
+
 class Ajustes(Pagina):
     def __init__(self):
         super().__init__("Ajustes")
@@ -1391,6 +1428,7 @@ class Icones(Pagina):
 
 CASA_URL = "http://127.0.0.1:8130"
 CASA_CONFIG = "/var/lib/raspos/casa/casa.json"
+SEM_SENHA = "/var/lib/raspos/senha-depois"  # existe quando a pessoa deixou para trocar a senha inicial depois
 SEM_CASA = "/var/lib/raspos/casa-sem-abrir"  # existe quando a Casa não deve abrir ao ligar
 REGIOES = [("us", "Américas (Western America)"), ("ue", "Américas (Eastern America)"), ("eu", "Europa central"),
            ("we", "Europa ocidental"), ("in", "Índia"), ("sg", "Singapura"), ("cn", "China")]
@@ -2906,7 +2944,7 @@ class Lume(Pagina):
             1200, lambda: (self.ajustes(), False)[1]))
 
 
-PAGINAS = {"tempo": Tempo, "casa": Casa, "icones": Icones, "loja": Loja, "atualizar": Atualizar, "wifi": Wifi, "som": Som, "ajustes": Ajustes, "energia": Energia}
+PAGINAS = {"tempo": Tempo, "casa": Casa, "icones": Icones, "loja": Loja, "atualizar": Atualizar, "wifi": Wifi, "som": Som, "senha": Senha, "ajustes": Ajustes, "energia": Energia}
 
 
 class App:
@@ -3174,4 +3212,7 @@ if __name__ == "__main__":
     # A casa já conectada abre sozinha ao ligar (Ajustes > Abrir a Casa ao ligar)
     if os.path.exists(CASA_CONFIG) and not os.path.exists(SEM_CASA):
         GLib.timeout_add(800, lambda: APP.pagina("casa") and False)
+    if not os.path.exists(SEM_SENHA):
+        GLib.timeout_add(2000, lambda: em_segundo_plano(lambda: ctl("senha-inicial"),
+                                                        lambda r: r == (True, "sim") and APP.pagina("senha")))
     Gtk.main()

@@ -15,7 +15,9 @@ USO='Uso: raspos-ctl <comando>
   wifi-lista                        lista redes: sinal<TAB>seguranca<TAB>nome
   wifi-conecta                      le nome e senha da entrada padrao, uma por linha
   wifi-status                       mostra rede e IP atuais
-  senha                             le a nova senha (root e dietpi) da entrada padrao
+  senha                             le a nova senha (root e dietpi) da entrada padrao e libera o SSH
+  senha-inicial                     diz se a senha ainda e a inicial (sim ou nao)
+  ssh-liberado                      usado pelo servico de SSH: falha enquanto a senha for a inicial
   memoria                           mostra a memoria extra (MB) e o espaco livre (MB)
   memoria <0|512|1024>              memoria extra no armazenamento, usada depois da comprimida (zram)'
 erro(){ echo "$1" >&2; exit 1; }
@@ -149,8 +151,18 @@ wifi_lista(){
 	done
 }
 
+# O iw escreve acentos como \xNN: aqui o nome volta a ser igual ao da lista
+rede_atual(){ local n; n=$(iw dev "$1" link 2> /dev/null | sed -n 's/^\tSSID: //p'); printf '%b' "$n"; }
+
+wifi_aplicar(){ # interface; as redes vem do banco do DietPi
+	export G_INTERACTIVE=0
+	/boot/dietpi/func/dietpi-wifidb 1 > /dev/null || return 1
+	# --force: mantem a rede cabeada ativa junto com o Wi-Fi
+	/boot/dietpi/dietpi-network apply "$1" --enable --dhcp --client --force > /var/log/raspos-wifi.log 2>&1 || :
+}
+
 wifi_conecta(){
-	local nome senha w i vaga=''
+	local nome senha w i vaga='' saiu=''
 	IFS= read -r nome; IFS= read -r senha
 	[[ $nome ]] || erro 'Nome da rede vazio'
 	[[ ! $senha ]] || (( ${#senha} >= 8 && ${#senha} <= 64 )) || erro 'A senha deve ter de 8 a 63 caracteres'
@@ -163,33 +175,67 @@ wifi_conecta(){
 	[[ -f $db ]] && . "$db"
 	for i in 0 1 2 3 4; do [[ ${aWIFI_SSID[i]} == "$nome" ]] && { vaga=$i; break; }; done
 	[[ $vaga ]] || for i in 0 1 2 3 4; do [[ ${aWIFI_SSID[i]} ]] || { vaga=$i; break; }; done
-	vaga=${vaga:-4}
+	[[ $vaga ]] || { vaga=4; saiu=${aWIFI_SSID[4]}; }
+	# Copia de antes: se a senha nova estiver errada, as redes que funcionavam voltam
+	rm -f "$db.antes"
+	[[ ! -f $db ]] || cp -p "$db" "$db.antes" || erro 'Falha ao gravar a rede'
 	{
 		printf 'aWIFI_SSID[%d]=%q\n' "$vaga" "$nome"
 		printf 'aWIFI_KEY[%d]=%q\n' "$vaga" "$senha"
 		[[ $senha ]] && echo "aWIFI_KEYMGR[$vaga]='WPA-PSK'" || echo "aWIFI_KEYMGR[$vaga]='NONE'"
 	} >> "$db"
-	export G_INTERACTIVE=0
-	/boot/dietpi/func/dietpi-wifidb 1 > /dev/null || erro 'Falha ao gravar a rede'
-	# --force: mantem a rede cabeada ativa junto com o Wi-Fi
-	/boot/dietpi/dietpi-network apply "$w" --enable --dhcp --client --force > /var/log/raspos-wifi.log 2>&1
-	for ((i=0; i<40; i++)); do
-		[[ $(iw dev "$w" link 2> /dev/null) == *"SSID: $nome"* && $(ip -4 -o addr show "$w") == *inet* ]] && { echo "Conectado a $nome"; return 0; }
-		sleep 0.5
-	done
-	erro 'Nao conectou. Confira a senha e o sinal.'
+	chmod 600 "$db"
+	if wifi_aplicar "$w"; then
+		for ((i=0; i<40; i++)); do
+			[[ $(rede_atual "$w") == "$nome" && $(ip -4 -o addr show "$w") == *inet* ]] && {
+				rm -f "$db.antes"
+				echo "Conectado a $nome${saiu:+. A rede $saiu saiu da lista: cabem 5}"
+				return 0
+			}
+			sleep 0.5
+		done
+	fi
+	if [[ -f $db.antes ]]; then
+		mv "$db.antes" "$db"
+		wifi_aplicar "$w"
+		erro 'Não conectou. Confira a senha e o sinal. As redes salvas antes foram mantidas.'
+	fi
+	rm -f "$db"
+	erro 'Não conectou. Confira a senha e o sinal.'
 }
 
 wifi_status(){
-	local w; w=$(iface_wifi) && iw dev "$w" link 2> /dev/null | sed -n 's/^\tSSID: /rede=/p'
+	local w n; w=$(iface_wifi) && n=$(rede_atual "$w") && [[ $n ]] && printf 'rede=%s\n' "$n"
 	ip -4 -o addr show scope global | awk '{sub(/\/.*/, "", $4); print "ip=" $4 " (" $2 ")"}'
 }
 
 senha(){
 	local s; IFS= read -r s
 	(( ${#s} >= 6 && ${#s} <= 100 )) || erro 'A senha deve ter pelo menos 6 caracteres'
+	[[ $s != "$SENHA_INICIAL" ]] || erro 'Essa é a senha inicial, que todo mundo conhece. Escolha outra.'
 	printf 'root:%s\ndietpi:%s\n' "$s" "$s" | chpasswd || erro 'Falha ao trocar a senha'
+	if [[ -f $SSH_AGUARDA ]]; then
+		rm -f "$SSH_AGUARDA"
+		for s in dropbear ssh; do systemctl -q is-enabled "$s" 2> /dev/null && systemctl start "$s"; done
+	fi
 	echo 'Senha alterada'
+}
+
+# A imagem pronta sai com uma senha publica: o SSH so abre depois que ela for trocada, na tela ou no dietpi.txt
+SENHA_INICIAL=dietpi
+SSH_AGUARDA=/etc/raspos-ssh-aguarda  # criado pelo build.sh; aparelhos antigos nao tem
+senha_inicial(){
+	local u h
+	for u in root dietpi; do
+		h=$(getent shadow "$u" | cut -d: -f2)
+		[[ $h == '$'* ]] && S=$SENHA_INICIAL H=$h perl -e 'exit !(crypt($ENV{S}, $ENV{H}) eq $ENV{H})' && return 0
+	done
+	return 1
+}
+ssh_liberado(){
+	[[ -f $SSH_AGUARDA ]] || return 0
+	! senha_inicial || erro 'SSH desligado: troque a senha inicial primeiro'
+	rm -f "$SSH_AGUARDA"
 }
 
 # Memoria extra: arquivo de troca no cartao/pendrive, com prioridade abaixo da zram
@@ -233,6 +279,8 @@ case $1 in
 	wifi-conecta) wifi_conecta;;
 	wifi-status) wifi_status;;
 	senha) senha;;
+	senha-inicial) if senha_inicial; then echo sim; else echo nao; fi;;
+	ssh-liberado) ssh_liberado;;
 	memoria) memoria "$2";;
 	*) echo "$USO"; [[ ! $1 || $1 == -h || $1 == --help ]];;
 esac

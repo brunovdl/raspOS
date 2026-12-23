@@ -32,6 +32,7 @@ import xml.etree.ElementTree as ET
 PASTA = os.path.expanduser("~/.local/share/raspos-email")
 CONTAS = f"{PASTA}/contas.json"  # tem as senhas: só o dono lê
 AVISOS = f"{PASTA}/avisos.json"
+ESCRITAS = f"{PASTA}/escritas.json"  # mensagens que estavam sendo escritas quando o app fechou
 BANCO = f"{PASTA}/correio.db"
 MENSAGENS = os.path.expanduser("~/.cache/raspos-email")
 LIMITE_CACHE = 150 << 20
@@ -387,6 +388,7 @@ class Mensagem:
             cid = (p.get("Content-ID") or "").strip("<> ")
             if cid and f"cid:{cid}" in corpo and p.get_content_maintype() == "image":
                 corpo = corpo.replace(f"cid:{cid}", f"data:{p.get_content_type()};base64,{base64.b64encode(conteudo(p)).decode()}")
+        corpo = re.sub(r"<(/?)meta", r"<\1x-meta", corpo, flags=re.I)  # um meta refresh levaria o navegador a outro site sozinho
         return ("<!DOCTYPE html><meta charset=utf-8><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; "
                 "img-src data: https: http:; style-src 'unsafe-inline' https:; font-src https: data:; form-action 'none'; base-uri 'none'\">"
                 "<meta name=referrer content=no-referrer><meta name=viewport content='width=device-width'>"
@@ -553,6 +555,8 @@ class Conta:
 
     def pasta(self, papel, criar=None):
         nome = self.pastas().get("entrada" if papel == "estrela" else papel)
+        if not nome and criar:  # outro programa pode ter criado a pasta depois da última leitura
+            nome = self.pastas(atualizar=True).get(papel)
         if not nome and criar:
             self.fazer(lambda i: self.certo(i.create(aspas(criar))))
             with contextlib.suppress(Erro):
@@ -871,9 +875,37 @@ def conectar(endereco, senha, nome="", imap=None, smtp=None):
     return d
 
 
+def escritas():
+    """Mensagens inacabadas guardadas no aparelho, a mais antiga primeiro."""
+    return ler_json(ESCRITAS, [])
+
+
+def guardar_escrita(d):
+    """d: textos e anexos [(nome, tipo, bytes)]. Devolve o id; com o mesmo id, troca a versão anterior."""
+    d = {**d, "id": d.get("id") or f"e{time.time_ns()}", "anexos": [[n, t, base64.b64encode(b).decode()] for n, t, b in d["anexos"]]}
+    gravar_json(ESCRITAS, [x for x in escritas() if x["id"] != d["id"]] + [d])
+    return d["id"]
+
+
+def abrir_escrita(d):
+    return {**d, "anexos": [(n, t, base64.b64decode(b)) for n, t, b in d["anexos"]]}
+
+
+def apagar_escrita(ident):
+    l = [x for x in escritas() if x["id"] != ident]
+    if l:
+        gravar_json(ESCRITAS, l)
+    else:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(ESCRITAS)
+
+
 def desconectar(ident):
     """Tira a conta e tudo o que ela guardou neste aparelho. No provedor, nada muda."""
     gravar_json(CONTAS, [x for x in contas() if x["id"] != ident])
+    for x in escritas():
+        if x["conta"] == ident:
+            apagar_escrita(x["id"])
     with banco() as c:
         for t in ("pastas", "msgs", "vistos"):
             c.execute(f"DELETE FROM {t} WHERE conta=?", (ident,))

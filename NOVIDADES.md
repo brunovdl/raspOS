@@ -1,5 +1,16 @@
 # Novidades
 
+## 1.13.1
+- Lume: textos da internet nunca viram ordens. Depois de ler algo de fora, ele pede um toque antes de rodar comandos que mudam o sistema, baixar ou guardar na memória.
+- Lume: instalações demoradas seguem em segundo plano, sem corte aos 2 minutos, e ele avisa quando terminam.
+- Lume: continua respondendo se o SSD for retirado, e a pergunta de emergência aparece na frente das outras.
+- Casa: só diz que apagou ou acendeu depois que o interruptor confirma. "Desligar tudo" e as rotinas não param mais em um aparelho com problema.
+- Casa: a TV é procurada na rede quando muda de endereço, e o serviço não aceita mais pedidos de sites.
+- Wi-Fi: errar a senha não apaga mais a rede que funcionava, e redes com acento conectam sem erro falso.
+- Email: fechar sem internet no meio de uma mensagem não perde o texto; ele volta na próxima abertura.
+- Arquivos: uma cópia interrompida não deixa arquivo cortado, e o app pergunta antes de fechar.
+- Imagem nova: a tela pede uma senha na primeira vez, e o acesso por SSH só abre depois da troca. Aparelhos já instalados continuam com o SSH como está.
+
 ## 1.13.0
 - Casa: três botões para a casa toda: Desligar luzes, Desligar ventiladores e Desligar tudo. Só os aparelhos ligados recebem o comando.
 - Casa: controle da TV Samsung (2016 em diante) pela rede: ligar, desligar, volume, canais, setas, fonte e atalhos de apps.

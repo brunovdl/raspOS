@@ -1,8 +1,10 @@
 raspOS - DietPi com interface de toque para tela de 3,5" (Raspberry Pi 3B+)
 ==========================================================================
 
-USUARIO: dietpi   SENHA: dietpi   (troque em Ajustes > Trocar senha do sistema)
-O acesso por SSH vem ligado. Troque a senha antes de usar em rede publica.
+USUARIO: dietpi   SENHA: dietpi   (a tela pede uma nova na primeira vez)
+O acesso por SSH so abre depois que a senha for trocada. Para usar SSH sem a
+tela, abra o dietpi.txt deste cartao no PC antes do primeiro boot e troque
+"dietpi" em AUTO_SETUP_GLOBAL_PASSWORD= por uma senha sua.
 
 TELA EM BRANCO OU ERRADA?
 A imagem vem pronta para telas encaixadas nos pinos GPIO (chip ILI9486,
