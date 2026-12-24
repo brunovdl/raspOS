@@ -211,9 +211,29 @@ node loja/gerar.mjs lista.txt
 
 Ícones: [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) e [Simple Icons](https://simpleicons.org). As marcas pertencem aos seus donos.
 
+## Arquitetura
+
+[![Arquitetura do raspOS: dentro do Raspberry Pi, a interface abre os apps e a Internet, conversa com o Lume e a Casa e usa as ferramentas com sudo; a Guarda pausa apps quando falta memória](docs/arquitetura.svg)](https://brunovdl.github.io/raspOS/arquitetura.html)
+
+No [site](https://brunovdl.github.io/raspOS/arquitetura.html), cada bloco tem uma explicação e links para o código.
+
+| Parte | Onde fica | Roda como |
+| --- | --- | --- |
+| Interface e apps próprios | `overlay/usr/local/bin` | `dietpi`, dentro do serviço `raspos-gui` |
+| Lume | `overlay/usr/local/sbin/raspos-lume` | `root`, em `127.0.0.1:8140` |
+| IA local (`llama-server`) | instalada em `/opt/lume` | iniciada pelo Lume, em `127.0.0.1:8141` |
+| Casa | `overlay/usr/local/sbin/raspos-casa` | `dietpi`, em `127.0.0.1:8130` |
+| Guarda | `overlay/usr/local/sbin/raspos-guarda` | `root` |
+| Ajustes, loja e atualização | `raspos-ctl`, `raspos-loja` e `raspos-atualizar`, em `overlay/usr/local/sbin` | `root`, chamados com `sudo` |
+
+- As portas 8130, 8140 e 8141 só atendem o próprio aparelho.
+- A Casa controla os aparelhos direto pela rede local. A nuvem da Tuya só é usada ao conectar a conta.
+- Quando falta memória, a Guarda pausa o app mais pesado, e o Lume pergunta na tela se pode fechá-lo.
+
 ## Lançar uma versão
 A logo e as imagens da abertura saem de `marca/gerar.py` e `marca/abertura.py`.
 A página do projeto sai de `marca/pagina.modelo.html` com `python marca/pagina.py`; as capturas ficam em `docs/telas`.
+O mesmo comando gera a página e o desenho da arquitetura, a partir de `marca/arquitetura.modelo.html` e `marca/arquitetura.py`.
 
 1. Mude os arquivos em `overlay/` (a pasta espelha o sistema do Pi).
 2. Programas novos necessários vão em `build/dependencias.txt`.

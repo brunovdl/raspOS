@@ -66,7 +66,7 @@ nav{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:clamp(20px,3vw,40px)}na
 @media(max-width:760px){.hero,.duo,.lado{grid-template-columns:minmax(0,1fr)}.var{grid-template-columns:repeat(2,minmax(0,1fr))}.logos{grid-template-columns:minmax(0,1fr)}.cores{grid-template-columns:repeat(2,minmax(0,1fr))}.cores div{padding-top:32px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.tela *{animation:none!important}}
 </style></head><body>
-<header><nav><a href="#lume">Lume</a><a href="#casa">Casa</a><a href="#tempo">Tempo</a><a href="#email">Email</a><a href="#quadro">Quadro</a><a href="#arquivos">Arquivos</a><a href="#loja">RaspOStore</a><a href="#novidades">Novidades</a><a href="#instalar">Instalar</a><a href="#todas">Telas</a><a href="#marca">Marca</a></nav>
+<header><nav><a href="#lume">Lume</a><a href="#casa">Casa</a><a href="#tempo">Tempo</a><a href="#email">Email</a><a href="#quadro">Quadro</a><a href="#arquivos">Arquivos</a><a href="#loja">RaspOStore</a><a href="#novidades">Novidades</a><a href="#instalar">Instalar</a><a href="#todas">Telas</a><a href="arquitetura.html">Arquitetura</a><a href="#marca">Marca</a></nav>
 <div class="hero"><div><h1>O Raspberry Pi na ponta do dedo</h1>
 <p>O raspOS é um sistema em português para o Raspberry Pi 3B+ com tela de toque de 3,5 polegadas. Tem um assistente que mora na barra, controla as luzes e a TV da casa, lê e envia email, organiza arquivos com o dedo, vira um porta-retratos quando ninguém está usando, instala apps com um toque e recebe novidades sem regravar o cartão.</p>
 <a class="bt" href="#instalar">Baixar o raspOS</a>
@@ -230,6 +230,9 @@ let espera=setTimeout(()=>{if(!reduz)comecar()},7000);
 document.getElementById("repetir").addEventListener("click",()=>{parar();clearTimeout(espera);ir("inicio",1);const n=b.querySelector("svg"),c=n.cloneNode(true);n.replaceWith(c);
 img.style.animation="";areas.style.animation="none";void b.offsetWidth;areas.style.animation="";espera=setTimeout(()=>{if(!reduz)comecar()},7000)});
 }</script>
+<section id="arquitetura"><div><h2>Por dentro do raspOS</h2><p>A interface fica no centro e pede o resto a serviços separados: o Lume, a Casa e a Guarda. Assim, quando um deles para, os outros continuam de pé.</p>
+<a href="arquitetura.html" style="display:block;margin-top:32px"><img src="docs/arquitetura.svg" width="1360" height="816" style="width:100%;height:auto" loading="lazy" alt="Desenho da arquitetura do raspOS, com as partes dentro e fora do Raspberry Pi"></a>
+<a class="bt" href="arquitetura.html" style="margin-top:24px">Ver o que cada parte faz</a></div></section>
 <section id="marca"><div><h2>Uma framboesa feita de ícones</h2>
 <p>Cada gomo é um app, no mesmo formato arredondado dos botões da tela inicial. O gomo claro é o que está sendo tocado. O nome usa a Cantarell, a letra que o sistema já usa.</p></div>
 <div class="logos"><div class="e">{{ESCURO}}</div><div class="c">{{CLARO}}</div></div>

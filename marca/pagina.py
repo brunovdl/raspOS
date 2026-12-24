@@ -1,5 +1,6 @@
 """Monta a página de apresentação da marca (index.html, publicada no GitHub Pages) com os SVG gerados por gerar.py."""
 import html as escapar, json, os, re
+import arquitetura
 from gerar import *
 P = os.path.join(AQUI, "..")
 m = lambda n: open(os.path.join(AQUI, n), encoding="utf8").read().strip()
@@ -26,3 +27,12 @@ for k, v in {"ANIM": anim(), "ESCURO": m("logo-fundo-escuro.svg"), "CLARO": m("l
     html = html.replace("{{" + k + "}}", v)
 assert "{{" not in html
 open(os.path.join(P, "index.html"), "w", encoding="utf8", newline="\n").write(html)
+
+# A página da arquitetura usa o estilo e o rodapé do modelo principal; o README usa o mesmo desenho
+pagina = open(os.path.join(AQUI, "arquitetura.modelo.html"), encoding="utf8").read()
+for k, v in {"ESTILO": re.search(r"<style>\n(.*?)\n</style>", html, re.S)[1], "ESTILO_DESENHO": arquitetura.css(), "DESENHO": arquitetura.svg_pagina(),
+             "PARTES": arquitetura.partes(), "CODIGO": arquitetura.CODIGO.lstrip("v"), "RODAPE": re.search(r"<footer>.*?</footer>", html, re.S)[0]}.items():
+    pagina = pagina.replace("{{" + k + "}}", v)
+assert "{{" not in pagina
+open(os.path.join(P, "arquitetura.html"), "w", encoding="utf8", newline="\n").write(pagina)
+open(os.path.join(P, "docs", "arquitetura.svg"), "w", encoding="utf8", newline="\n").write(arquitetura.svg_readme())

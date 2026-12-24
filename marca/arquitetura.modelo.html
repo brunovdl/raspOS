@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>Arquitetura do raspOS</title>
+<meta name="description" content="Como as partes do raspOS se ligam: interface, apps, Lume, Casa, Guarda e ferramentas de sistema no Raspberry Pi.">
+<meta property="og:title" content="Arquitetura do raspOS">
+<meta property="og:description" content="Como as partes do raspOS se ligam dentro do Raspberry Pi e com o que fica fora dele.">
+<meta property="og:image" content="https://brunovdl.github.io/raspOS/docs/telas/01-inicio.png">
+<link rel="icon" href="marca/icone.svg" type="image/svg+xml">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cantarell:wght@400;700&display=swap">
+<style>
+{{ESTILO}}
+{{ESTILO_DESENHO}}
+header p{margin-top:16px;color:#f7d5df}
+.rola{overflow-x:auto;overscroll-behavior-x:contain}.rola svg{width:100%;min-width:900px;max-width:none;height:auto}.rola:focus-visible{outline:3px solid var(--berry);outline-offset:3px}
+.dg a:focus-visible{outline:none}.dg a:hover .b,.dg a:focus-visible .b{stroke:var(--d-tinta);stroke-width:4}
+.dg .a{transition:opacity .15s}.dg.foco .a:not(.on){opacity:.15}
+.dica{display:none;margin:0 auto 12px;color:var(--soft)}
+.partes{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:32px 40px;margin-top:36px}
+.partes article{scroll-margin-top:24px;border-top:3px solid var(--berry);padding-top:14px}.partes p{margin-top:8px}.partes .cod{font-size:15px;color:var(--soft)}
+.partes article:target{outline:3px solid var(--berry);outline-offset:14px;border-radius:4px}
+@media(max-width:940px){.dica{display:block}}
+@media(prefers-reduced-motion:reduce){.dg .a{transition:none}}
+</style></head><body>
+<header><nav><a href="./">Início</a><a href="./#instalar">Instalar</a><a href="./#todas">Telas</a><a href="https://github.com/brunovdl/raspOS">Código no GitHub</a></nav>
+<div><h1>Por dentro do raspOS</h1><p>A interface fica no centro e pede o resto a serviços separados. Assim, quando um deles para, os outros continuam de pé.</p></div></header>
+<section><div><p class="dica">Arraste o desenho para o lado para ver tudo.</p><div class="rola" tabindex="0" role="region" aria-label="Desenho da arquitetura">{{DESENHO}}</div>
+<p class="nota">Toque em um bloco para ler o que ele faz. O desenho mostra as partes principais; ficam de fora a abertura, o teclado, a calibração do toque e as consultas à previsão do tempo e à Wikipédia.</p></div></section>
+<section class="pale"><div><h2>O que cada parte faz</h2><p>Os links abrem o trecho do código da versão {{CODIGO}}.</p><div class="partes">{{PARTES}}</div></div></section>
+{{RODAPE}}
+<script>
+const d=document.querySelector(".dg"),setas=[...d.querySelectorAll(".a")];
+const foco=e=>{const p=e.target.closest("a")?.querySelector("[data-p]")?.dataset.p;d.classList.toggle("foco",!!p);setas.forEach(s=>s.classList.toggle("on",s.dataset.l.split(" ").includes(p)))};
+d.addEventListener("pointerover",foco);d.addEventListener("focusin",foco);
+const fim=()=>d.classList.remove("foco");d.addEventListener("pointerleave",fim);d.addEventListener("focusout",fim);
+</script></body></html>
