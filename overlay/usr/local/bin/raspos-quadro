@@ -3,6 +3,7 @@
 
 Uso: raspos-quadro [--comecar]. A interface chama com --comecar depois do tempo sem uso; as fotos ficam em ~/Imagens/Quadro.
 """
+import html
 import math
 import os
 import random
@@ -10,6 +11,8 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.request
+import xml.etree.ElementTree as ET
 
 import cairo
 import gi
@@ -27,6 +30,80 @@ TEMPO = "/var/lib/raspos/tempo-previsao.json"
 LEVA = 24        # miniaturas por vez na galeria
 DURACAO = {"suave": 1.4, "zoom": 1.4, "deslizar": 0.8}
 AMPLIA = 0.08    # quanto o zoom lento aproxima
+AVATAR = "/usr/local/share/raspos/lume"
+NOTICIAS = os.path.expanduser("~/.local/share/raspos-quadro/noticias.json")
+FEEDS = {"ia": "https://olhardigital.com.br/editorias/inteligencia-artificial/feed/",
+         "rh": "https://mundorh.com.br/feed/"}
+DIAS_PT = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
+MESES_PT = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto",
+            "setembro", "outubro", "novembro", "dezembro"]
+CURIOSIDADES = [
+    "Sou o Lume, o brilho do seu raspOS.",
+    "Toque na tela quando quiser voltar ao início.",
+    "As fotos deste quadro ficam só aqui, no seu aparelho.",
+    "Diga \u201cLume, apaga a luz\u201d e eu cuido da casa.",
+    "Um bom dia começa com uma boa foto.",
+]
+CLIMA = {}  # código WMO do Open-Meteo -> (descrição, categoria do ícone)
+for _cods, _desc, _cat in [
+        ((0,), "céu limpo", "sol"), ((1,), "quase sem nuvens", "sol"), ((2,), "parcialmente nublado", "nuvem"),
+        ((3,), "nublado", "nuvem"), ((45, 48), "neblina", "neblina"), ((51, 53, 55, 56, 57), "garoa", "chuva"),
+        ((61,), "chuva fraca", "chuva"), ((63, 66), "chuva", "chuva"), ((65, 67), "chuva forte", "chuva"),
+        ((71, 73, 75, 77, 85, 86), "neve", "neve"), ((80, 81), "pancadas de chuva", "chuva"),
+        ((82,), "pancadas fortes", "chuva"), ((95,), "trovoada", "tempestade"), ((96, 99), "trovoada com granizo", "tempestade")]:
+    for _c in _cods:
+        CLIMA[_c] = (_desc, _cat)
+# Cenário do modo Lume: cor do céu (topo, base) ao longo do dia, interpolada pela hora.
+CEU = [
+    (0.0, (0.04, 0.06, 0.15), (0.10, 0.13, 0.25)),
+    (5.0, (0.06, 0.08, 0.20), (0.16, 0.15, 0.32)),
+    (6.5, (0.23, 0.23, 0.42), (0.91, 0.58, 0.42)),
+    (8.0, (0.29, 0.56, 0.85), (0.75, 0.88, 0.96)),
+    (12.0, (0.24, 0.52, 0.84), (0.80, 0.92, 0.99)),
+    (17.0, (0.29, 0.56, 0.85), (0.75, 0.88, 0.96)),
+    (18.5, (0.23, 0.23, 0.42), (0.91, 0.51, 0.36)),
+    (20.0, (0.07, 0.09, 0.23), (0.16, 0.15, 0.33)),
+    (24.0, (0.04, 0.06, 0.15), (0.10, 0.13, 0.25)),
+]
+_rnd = random.Random(7)
+ESTRELAS = [(_rnd.uniform(0.03, 0.97), _rnd.uniform(0.03, 0.52), _rnd.uniform(0.6, 1.4)) for _ in range(46)]
+
+
+def _entre(c1, c2, t):
+    return tuple(c1[i] + (c2[i] - c1[i]) * t for i in range(3))
+
+
+def ceu_cor(h):
+    for i in range(1, len(CEU)):
+        if h <= CEU[i][0]:
+            h0, t0, b0 = CEU[i - 1]
+            h1, t1, b1 = CEU[i]
+            f = (h - h0) / (h1 - h0) if h1 > h0 else 0.0
+            return _entre(t0, t1, f), _entre(b0, b1, f)
+    return CEU[-1][1], CEU[-1][2]
+
+
+def noite_fator(h):
+    """0 em pleno dia, 1 de madrugada; sobe no anoitecer e desce no amanhecer."""
+    if 7 <= h <= 17:
+        return 0.0
+    if h < 5 or h >= 20:
+        return 1.0
+    return (7 - h) / 2.0 if h < 7 else (h - 17) / 3.0
+
+
+# Estação do ano pelo mês (hemisfério sul) e cor da folhagem da árvore em cada uma.
+ESTACAO = {12: "verao", 1: "verao", 2: "verao", 3: "outono", 4: "outono", 5: "outono",
+           6: "inverno", 7: "inverno", 8: "inverno", 9: "primavera", 10: "primavera", 11: "primavera"}
+FOLHA = {"primavera": (0.42, 0.68, 0.34), "verao": (0.17, 0.52, 0.24),
+         "outono": (0.80, 0.46, 0.15), "inverno": (0.46, 0.52, 0.40)}
+# Onde cada atividade acontece, em fração da tela (x, linha do chão).
+LUGAR = {"balanco": (0.70, 0.78), "piscina": (0.30, 0.84), "mangueira": (0.49, 0.82),
+         "chocolate": (0.18, 0.82), "boneco": (0.80, 0.86)}
+PELE = (0.95, 0.63, 0.22)       # braços e pernas do Lume
+BALANCO = (0.70, 0.40)          # galho de onde o balanço pende (x, y em fração)
+
+
 CSS = b"""
 * { -gtk-icon-style: symbolic; }
 window { background: #14181c; color: #edeff1; }
@@ -94,6 +171,37 @@ def fotos_n(n):
     return "1 foto" if n == 1 else f"{n} fotos"
 
 
+def baixar_feed(url, limite=8):
+    """Manchetes de um feed RSS, as mais recentes primeiro."""
+    req = urllib.request.Request(url, headers={"User-Agent": "raspOS"})
+    with urllib.request.urlopen(req, timeout=15) as f:
+        dados = f.read()
+    raiz = ET.fromstring(dados)
+    titulos = []
+    for item in raiz.iter("item"):
+        t = item.findtext("title")
+        if t and t.strip():
+            titulos.append(html.unescape(t).strip())
+        if len(titulos) >= limite:
+            break
+    return titulos
+
+
+def atualizar_noticias(temas):
+    """Baixa os temas pedidos e grava no cache; sem internet, mantém a última lista."""
+    d = quadro.ler_json(NOTICIAS) or {}
+    for tema in temas:
+        try:
+            titulos = baixar_feed(FEEDS[tema])
+            if titulos:
+                d[tema] = titulos
+        except Exception as e:  # noqa: BLE001
+            print("quadro noticias:", tema, repr(e), flush=True)
+    d["quando"] = time.time()
+    quadro.gravar_json(NOTICIAS, d)
+    return d
+
+
 # ---------- Apresentação ----------
 def compor(caminho, larg, alt):
     """Foto pronta para a tela. Se cortar demais (foto em pé), aparece inteira sobre o próprio fundo desfocado."""
@@ -133,6 +241,17 @@ class Apresentacao(Gtk.Window):
         self.desde = self.troca = 0.0
         self.modo, self.lado, self.falhas = "suave", 1, 0
         self.pausada = self.escura = self.esperando = self.carregando = False
+        self.hora_cat = None
+        self.lume_x, self.lume_y = 0.5, 0.80
+        self.lume_dir, self.lume_fase = 1, 0.0
+        self.estado, self.pendente = "andando", "parado"
+        self.alvo, self.item, self.dur, self.ato_ate = (0.5, 0.80), None, 3.0, 0.0
+        self.swing_fase, self.atos_fila = 0.0, []
+        self.lume_passo, self.lume_i, self.lume_quando = 0, 0, 0.0
+        self.lume_msgs, self.lume_pix, self.noticia_j = [], {}, {}
+        self.noticias = quadro.ler_json(NOTICIAS) or {}
+        self.noticias_timer = 0
+        self._cena = self._gotas = None
         self.area = Gtk.DrawingArea()
         self.area.connect("draw", self.desenhar)
         toque = Gtk.EventBox()
@@ -147,8 +266,11 @@ class Apresentacao(Gtk.Window):
         parar = com_classe(Gtk.Button(image=self.pausa), "sobre")
         parar.get_accessible().set_name("Pausar ou continuar")
         parar.connect("clicked", lambda _b: self.pausar())
-        for b in (botao("Foto anterior", lambda: self.passar(-1), "sobre", icone="go-previous-symbolic"), parar,
-                  botao("Próxima foto", lambda: self.passar(1), "sobre", icone="go-next-symbolic"),
+        self.bt_prev = botao("Foto anterior", lambda: self.passar(-1), "sobre", icone="go-previous-symbolic")
+        self.bt_pausa = parar
+        self.bt_next = botao("Próxima foto", lambda: self.passar(1), "sobre", icone="go-next-symbolic")
+        self.bt_nav = (self.bt_prev, self.bt_pausa, self.bt_next)
+        for b in (self.bt_prev, self.bt_pausa, self.bt_next,
                   botao("Fechar o quadro", self.destroy, "sobre", icone="window-close-symbolic")):
             b.show_all()
             self.botoes.add(b)
@@ -164,12 +286,22 @@ class Apresentacao(Gtk.Window):
         self.fullscreen()
         self.show_all()
         self.olhar()
-        self.embaralhar()
-        self.carregar_proxima(0)
+        self.lume_ritmo()
+        if self.lume_modo():
+            self.proximo_ato()
+            if time.time() - self.noticias.get("quando", 0) > 1800:
+                self.buscar_noticias()
+            self.noticias_timer = GLib.timeout_add_seconds(1800, lambda: (self.buscar_noticias(), True)[1])
+        else:
+            self.embaralhar()
+            self.carregar_proxima(0)
+
+    def lume_modo(self):
+        return self.a.get("fundo") == "lume"
 
     def saiu(self, _w):
         self.vez += 1
-        for r in ("relogio", "quadros", "some", "minuto"):
+        for r in ("relogio", "quadros", "some", "minuto", "lume_passo", "noticias_timer"):
             if getattr(self, r):
                 GLib.source_remove(getattr(self, r))
                 setattr(self, r, 0)
@@ -189,6 +321,8 @@ class Apresentacao(Gtk.Window):
     # Carga
     def carregar_proxima(self, n):
         """Prepara a foto n em segundo plano. Fora da lista: começa outra rodada."""
+        if self.lume_modo():
+            return None
         if n >= len(self.lista):
             self.embaralhar()
             n = 0
@@ -233,8 +367,11 @@ class Apresentacao(Gtk.Window):
         elif not anima and self.quadros:
             GLib.source_remove(self.quadros)
             self.quadros = 0
+        self.lume_ritmo()
 
     def trocar(self):
+        if self.lume_modo():
+            return False
         if not self.preparada:
             self.esperando = True  # troca assim que a foto chegar
             if not self.carregando:
@@ -275,26 +412,36 @@ class Apresentacao(Gtk.Window):
         return True
 
     def olhar(self):
-        """A cada 5 s: a hora no canto e a tela escura à noite."""
+        """A cada 5 s: a hora no canto e a tela escura à noite (no modo Lume, o cenário é que anoitece)."""
         self.a = quadro.ajustes()
+        if self.lume_modo():
+            if self.escura:
+                self.escura = False
+                self.area.queue_draw()
+            self.hora_vista, self.hora_cat = self.canto()
+            self.lume_ritmo()
+            return True
         parada = time.monotonic() - self.toque > 60 * max(1, self.a["minutos"])
         escura = quadro.de_noite(self.a, time.localtime().tm_hour) and parada
-        texto = self.canto()
-        if escura != self.escura or texto != self.hora_vista:
-            self.escura, self.hora_vista = escura, texto
+        texto, cat = self.canto()
+        if escura != self.escura or texto != self.hora_vista or cat != self.hora_cat:
+            self.escura, self.hora_vista, self.hora_cat = escura, texto, cat
             self.ritmo()
             self.area.queue_draw()
         return True
 
     def canto(self):
+        """(texto, categoria do tempo) para o cantinho das fotos."""
         if not self.a["hora"]:
-            return ""
-        d = quadro.ler_json(TEMPO) or {}
-        try:
-            grau = f"  {round(d['current']['temperature_2m'])}°" if time.time() - d["quando"] < 3 * 3600 else ""
-        except (KeyError, TypeError, ValueError):
-            grau = ""
-        return time.strftime("%H:%M") + grau
+            return "", None
+        texto, cat = time.strftime("%H:%M"), None
+        ag = self.clima_atual()
+        if ag:
+            texto += f"  {round(ag['temperature_2m'])}°"
+            desc, c = CLIMA.get(ag.get("weather_code", -1), ("", None))
+            if c:
+                cat = "lua" if (c == "sol" and not ag.get("is_day", 1)) else c
+        return texto, cat
 
     # Toques
     def tocou(self, _w, e):
@@ -311,6 +458,9 @@ class Apresentacao(Gtk.Window):
         if self.some:
             GLib.source_remove(self.some)
             self.some = 0
+        if sim:
+            for b in self.bt_nav:  # no modo Lume não há fotos para passar ou pausar
+                b.set_visible(not self.lume_modo())
         self.botoes.set_visible(sim)
         if sim:
             def sumir():
@@ -325,6 +475,8 @@ class Apresentacao(Gtk.Window):
             self.passar(1 if vx < 0 else -1, botoes=False)
 
     def passar(self, passo, botoes=True):
+        if self.lume_modo():
+            return None
         if botoes:
             self.mostrar_botoes()
         if self.proxima:
@@ -338,6 +490,8 @@ class Apresentacao(Gtk.Window):
         return None
 
     def pausar(self):
+        if self.lume_modo():
+            return
         self.pausada = not self.pausada
         self.pausa.set_from_icon_name(f"media-playback-{'start' if self.pausada else 'pause'}-symbolic", Gtk.IconSize.LARGE_TOOLBAR)
         self.mostrar_botoes()
@@ -377,6 +531,8 @@ class Apresentacao(Gtk.Window):
     def desenhar(self, area, cr):
         cr.set_source_rgb(0, 0, 0)
         cr.paint()
+        if self.lume_modo():
+            return self.desenhar_cena(area, cr)
         if self.escura or not self.atual:
             return
         larg = area.get_allocated_width()
@@ -393,18 +549,797 @@ class Apresentacao(Gtk.Window):
                 self.foto(cr, self.atual, zoom=self.zoom(self.modo, self.desde))
                 self.foto(cr, self.proxima, forca=p, zoom=self.zoom(self.entrada, self.troca))
         if self.hora_vista:
-            t = area.create_pango_layout(self.hora_vista)
-            t.set_font_description(Pango.FontDescription("Cantarell Bold 20"))
-            l, a = t.get_pixel_size()
-            y = area.get_allocated_height() - a - 22
-            cr.set_source_rgba(0.05, 0.06, 0.07, 0.62)
-            for cx, cy, de in ((l + 22, y + 10, -90), (l + 22, y + a + 2, 0), (22, y + a + 2, 90), (22, y + 10, 180)):
-                cr.arc(cx, cy, 10, math.radians(de), math.radians(de + 90))
-            cr.close_path()
+            self.desenhar_canto(area, cr)
+
+    def desenhar_canto(self, area, cr):
+        """Hora, graus e o ícone do tempo do momento, num cantinho sobre a foto."""
+        layout = area.create_pango_layout(self.hora_vista)
+        layout.set_font_description(Pango.FontDescription("Cantarell Bold 20"))
+        tw, th = layout.get_pixel_size()
+        iw = 34 if self.hora_cat else 0
+        pad = 12
+        w, h = iw + tw + pad * 2, th + 12
+        x = 22
+        y = area.get_allocated_height() - h - 18
+        self.retangulo(cr, x, y, w, h, 12)
+        cr.set_source_rgba(0.05, 0.06, 0.07, 0.62)
+        cr.fill()
+        if self.hora_cat:
+            self.icone_tempo(cr, x + pad + 12, y + h / 2, 12, self.hora_cat)
+        cr.set_source_rgb(1, 1, 1)
+        cr.move_to(x + pad + iw, y + (h - th) / 2)
+        PangoCairo.show_layout(cr, layout)
+
+    # ---------- Lume, o personagem ----------
+    def lume_ritmo(self):
+        """Liga ou desliga a animação do Lume: só roda quando o modo Lume está ativo e a janela em foco."""
+        ligado = self.is_active() and self.lume_modo()
+        if ligado and not self.lume_passo:
+            self.lume_passo = GLib.timeout_add(100, self.lume_animar)
+        elif not ligado and self.lume_passo:
+            GLib.source_remove(self.lume_passo)
+            self.lume_passo = 0
+
+    def lume_animar(self):
+        """Diretor do Lume: caminha até o lugar da atividade, faz a atividade um tempo, escolhe outra."""
+        agora = time.monotonic()
+        if self.estado == "andando":
+            tx, ty = self.alvo
+            dx, dy = tx - self.lume_x, ty - self.lume_y
+            dist = math.hypot(dx, dy)
+            if abs(dx) > 0.002:
+                self.lume_dir = 1 if dx > 0 else -1
+            if dist < 0.006:
+                self.chegou()
+            else:
+                passo = min(0.006, dist)
+                self.lume_x += dx / dist * passo
+                self.lume_y += dy / dist * passo
+                self.lume_fase += 0.30  # ritmo dos passos
+        elif self.estado == "balanco":
+            self.swing_fase += 0.11
+            if agora > self.ato_ate:
+                self.proximo_ato()
+        else:  # parado ou numa atividade de pé/sentado
+            self.lume_fase += 0.10
+            if agora > self.ato_ate:
+                self.proximo_ato()
+        if not self.lume_msgs or agora - self.lume_quando > 6:
+            self.proxima_fala()
+            self.lume_quando = agora
+        self.passo_gotas()
+        self.area.queue_draw()
+        return True
+
+    def tema_cena(self):
+        """Resumo do tempo e da estação que define o cenário e as atividades do Lume."""
+        ag = self.clima_atual() or {}
+        temp = ag.get("temperature_2m")
+        _, cat = CLIMA.get(ag.get("weather_code", 0), ("", "nuvem"))
+        return {"cat": cat, "temp": temp, "dia": ag.get("is_day", 1),
+                "est": ESTACAO[time.localtime().tm_mon],
+                "quente": temp is not None and temp >= 27,
+                "frio": temp is not None and temp <= 13}
+
+    @staticmethod
+    def _ato(estado, lugar=None, dur=7.0, item=None):
+        x, y = LUGAR.get(lugar, (0.0, 0.0)) if lugar else (random.uniform(0.14, 0.86), random.uniform(0.70, 0.86))
+        return {"estado": estado, "x": x, "y": y, "dur": dur, "item": item}
+
+    def montar_fila(self):
+        """Sequência de atividades conforme o tempo; entre elas o Lume passeia."""
+        t = self.tema_cena()
+        passear = lambda it=None: self._ato("parado", None, random.uniform(2.5, 4.5), it)
+        if t["cat"] in ("chuva", "tempestade"):
+            fila = [passear("guarda"), passear("guarda"), passear("guarda")]
+        elif t["cat"] == "neve" or (t["frio"] and t["est"] == "inverno"):
+            fila = [self._ato("boneco", "boneco", 7), passear("cachecol"),
+                    self._ato("chocolate", "chocolate", 9), passear("cachecol")]
+        elif t["quente"] and t["cat"] == "sol":
+            fila = [self._ato("piscina", "piscina", 9), passear(),
+                    self._ato("balanco", "balanco", 8), passear(),
+                    self._ato("mangueira", "mangueira", 7), passear()]
+        elif t["frio"]:
+            fila = [self._ato("chocolate", "chocolate", 9), passear("cachecol"),
+                    self._ato("balanco", "balanco", 7), passear("cachecol")]
+        elif t["cat"] == "sol":
+            fila = [self._ato("balanco", "balanco", 8), passear(),
+                    self._ato("chocolate", "chocolate", 6), passear(), passear()]
+        else:
+            fila = [self._ato("balanco", "balanco", 7), passear(), passear()]
+        if not t["dia"]:  # à noite, mais calmo
+            fila = [passear(), passear(), self._ato("chocolate", "chocolate", 9)]
+        return fila
+
+    def proximo_ato(self):
+        if not self.atos_fila:
+            self.atos_fila = self.montar_fila()
+        a = self.atos_fila.pop(0)
+        self.alvo = (a["x"], a["y"])
+        self.pendente, self.item, self.dur = a["estado"], a.get("item"), a["dur"]
+        self.estado = "andando"
+
+    def chegou(self):
+        self.lume_x, self.lume_y = self.alvo
+        self.estado, self.swing_fase = self.pendente, 0.0
+        self.ato_ate = time.monotonic() + self.dur
+
+    def buscar_noticias(self):
+        temas = [t for t in ("ia", "rh") if self.a.get("noticias_" + t, True)]
+        if not temas:
+            return
+
+        def pronto(r, _e):
+            if r:
+                self.noticias = r
+        em_segundo_plano(lambda: atualizar_noticias(temas), pronto)
+
+    def clima_atual(self):
+        agora = time.monotonic()
+        if getattr(self, "_clima_t", 0) and agora - self._clima_t < 20:
+            return self._clima
+        d = quadro.ler_json(TEMPO) or {}
+        ag = d.get("current") or {}
+        self._clima = ag if (time.time() - d.get("quando", 0) < 3 * 3600 and "temperature_2m" in ag) else None
+        self._clima_t = agora
+        return self._clima
+
+    def categorias(self):
+        cats = []
+        if self.clima_atual():
+            cats.append("tempo")
+        cats.append("data")
+        if self.a.get("noticias_ia", True) and self.noticias.get("ia"):
+            cats.append("ia")
+        if self.a.get("noticias_rh", True) and self.noticias.get("rh"):
+            cats.append("rh")
+        cats.append("curiosidade")
+        return cats
+
+    def texto_fala(self, cat):
+        if cat == "tempo":
+            ag = self.clima_atual()
+            if not ag:
+                return None
+            desc, c = CLIMA.get(ag.get("weather_code", -1), ("", "nuvem"))
+            if c == "sol" and not ag.get("is_day", 1):
+                c = "lua"
+            return {"cat": c, "texto": f"{round(ag['temperature_2m'])}°" + (f" · {desc}" if desc else "")}
+        if cat == "data":
+            tm = time.localtime()
+            return {"cat": None,
+                    "texto": f"{DIAS_PT[tm.tm_wday]}, {tm.tm_mday} de {MESES_PT[tm.tm_mon - 1]} · {time.strftime('%H:%M')}"}
+        if cat in ("ia", "rh"):
+            lst = self.noticias.get(cat) or []
+            if not lst:
+                return None
+            j = self.noticia_j.get(cat, 0)
+            self.noticia_j[cat] = j + 1
+            t = lst[j % len(lst)]
+            if len(t) > 76:  # manchete curta cabe no balão sem crescer demais
+                t = t[:74].rstrip() + "…"
+            return {"cat": None, "texto": t}
+        if cat == "curiosidade":
+            return {"cat": None, "texto": random.choice(CURIOSIDADES), "riso": True}
+        return None
+
+    def proxima_fala(self):
+        novas = []
+        for c in self.categorias():
+            f = self.texto_fala(c)
+            if f and f.get("texto"):
+                novas.append(f)
+        self.lume_msgs = novas
+        self.lume_i = (self.lume_i + 1) % len(novas) if novas else 0
+
+    def face(self, expr, lado):
+        chave = (expr, lado)
+        if chave not in self.lume_pix:
+            try:
+                self.lume_pix[chave] = GdkPixbuf.Pixbuf.new_from_file_at_size(f"{AVATAR}/{expr}.svg", lado, lado)
+            except Exception as e:  # noqa: BLE001
+                print("quadro lume:", repr(e), flush=True)
+                self.lume_pix[chave] = None
+        return self.lume_pix[chave]
+
+    def cena_surface(self, larg, alt):
+        """Cenário de fundo pronto (céu, árvore, casa, chão), refeito só quando a hora ou o tempo muda."""
+        tm = time.localtime()
+        t = self.tema_cena()
+        chave = (larg, alt, tm.tm_hour, tm.tm_min // 3, t["est"], t["cat"], t["quente"], t["frio"], t["dia"])
+        if self._cena and self._cena[0] == chave:
+            return self._cena[1]
+        s = cairo.ImageSurface(cairo.FORMAT_RGB24, larg, alt)
+        self.pintar_cena(cairo.Context(s), larg, alt, tm.tm_hour + tm.tm_min / 60.0, t)
+        self._cena = (chave, s)
+        return s
+
+    def escala(self, fy):
+        """Profundidade: mais perto do rodapé, maior o Lume."""
+        return max(0.55, min(1.2, 0.60 + (fy - 0.70) / 0.18 * 0.55))
+
+    def pintar_cena(self, cr, larg, alt, h, t):
+        chao = alt * 0.70
+        topo, base = ceu_cor(h)
+        g = cairo.LinearGradient(0, 0, 0, chao)
+        g.add_color_stop_rgb(0.0, *topo)
+        g.add_color_stop_rgb(1.0, *base)
+        cr.set_source(g)
+        cr.rectangle(0, 0, larg, chao)
+        cr.fill()
+        nf = noite_fator(h)
+        if nf > 0.04:
+            for fx, fy, rr in ESTRELAS:
+                cr.set_source_rgba(1, 1, 1, nf * rr / 1.4)
+                cr.arc(fx * larg, fy * alt * 0.7, rr, 0, 2 * math.pi)
+                cr.fill()
+        if 6 <= h <= 18.5:
+            p = (h - 6) / 12.5
+            sx, sy = larg * (0.12 + 0.76 * p), alt * 0.56 - math.sin(math.pi * p) * alt * 0.46
+            cr.set_source_rgba(1, 0.87, 0.45, 0.25)
+            cr.arc(sx, sy, 34, 0, 2 * math.pi)
             cr.fill()
+            cr.set_source_rgb(1, 0.85, 0.42)
+            cr.arc(sx, sy, 21, 0, 2 * math.pi)
+            cr.fill()
+        else:
+            hn = h + (24 if h < 6 else 0)
+            p = min(max((hn - 18.5) / 11.5, 0.0), 1.0)
+            mx, my = larg * (0.12 + 0.76 * p), alt * 0.50 - math.sin(math.pi * p) * alt * 0.40
+            cr.set_source_rgb(0.96, 0.96, 0.84)
+            cr.arc(mx, my, 17, 0, 2 * math.pi)
+            cr.fill()
+            cr.set_source_rgb(*topo)
+            cr.arc(mx + 7, my - 4, 15, 0, 2 * math.pi)
+            cr.fill()
+        if nf < 0.5 and t["cat"] in ("sol", "nuvem", "neblina"):
+            for cxf, cyf, s in ((0.24, 0.17, 1.0), (0.54, 0.11, 0.7), (0.80, 0.21, 0.85)):
+                self._nuvem(cr, larg * cxf, alt * cyf, 26 * s, 1 if t["cat"] == "nuvem" else 0.9)
+        cr.set_source_rgb(*_entre((0.30, 0.52, 0.34), (0.08, 0.12, 0.16), nf))
+        cr.arc(larg * 0.24, chao + larg * 0.18, larg * 0.42, 0, 2 * math.pi)
+        cr.fill()
+        verde = _entre((0.44, 0.68, 0.33), (0.10, 0.18, 0.12), nf)
+        if t["est"] == "outono":
+            verde = _entre((0.62, 0.56, 0.26), (0.12, 0.14, 0.08), nf)
+        nevado = t["cat"] == "neve" or (t["frio"] and t["est"] == "inverno")
+        if nevado:
+            verde = _entre((0.86, 0.90, 0.95), (0.55, 0.60, 0.68), nf)
+        gg = cairo.LinearGradient(0, chao, 0, alt)
+        gg.add_color_stop_rgb(0.0, *_entre(verde, (1, 1, 1), 0.12))
+        gg.add_color_stop_rgb(1.0, *verde)
+        cr.set_source(gg)
+        cr.rectangle(0, chao, larg, alt - chao)
+        cr.fill()
+        self.desenhar_arvore(cr, larg, alt, t, nf)
+        if t["quente"] and t["cat"] == "sol":
+            self.desenhar_pool(cr, larg, alt)
+        if nevado:
+            self.desenhar_boneco(cr, larg, alt)
+        if t["est"] == "outono":
+            r = random.Random(3)
+            for _ in range(26):
+                cr.set_source_rgb(*_entre((0.82, 0.42, 0.12), (0.6, 0.2, 0.1), r.random()))
+                cr.arc(r.uniform(0, larg), r.uniform(chao + 8, alt - 4), 2.4, 0, 2 * math.pi)
+                cr.fill()
+
+    def _nuvem(self, cr, x, y, s, a):
+        cr.set_source_rgba(1, 1, 1, a)
+        for dx, dy, rr in ((-s * 0.6, 0, s * 0.6), (0, -s * 0.3, s * 0.8), (s * 0.7, 0, s * 0.55), (s * 0.1, s * 0.15, s * 0.7)):
+            cr.arc(x + dx, y + dy, rr, 0, 2 * math.pi)
+            cr.fill()
+
+    def desenhar_arvore(self, cr, larg, alt, t, nf):
+        chao = alt * 0.70
+        tx = larg * 0.84
+        tronco = _entre((0.42, 0.28, 0.16), (0.12, 0.09, 0.07), nf)
+        cr.set_source_rgb(*tronco)
+        cr.rectangle(tx - larg * 0.03, alt * 0.34, larg * 0.06, chao - alt * 0.34 + 6)
+        cr.fill()
+        cr.set_line_width(8)
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.set_source_rgb(*tronco)
+        cr.move_to(tx, alt * 0.40)
+        cr.line_to(larg * BALANCO[0] - 6, alt * BALANCO[1])
+        cr.stroke()
+        if t["est"] == "inverno":
+            cr.set_line_width(3)
+            cr.set_source_rgb(*tronco)
+            for a in (-0.6, -0.25, 0.1, 0.5):
+                cr.move_to(tx, alt * 0.34)
+                cr.line_to(tx + math.sin(a) * larg * 0.15, alt * 0.34 - math.cos(a) * alt * 0.16)
+                cr.stroke()
+        else:
+            folha = _entre(FOLHA[t["est"]], (0.06, 0.09, 0.06), nf)
+            rr = random.Random(5)
+            for _ in range(14):
+                cr.set_source_rgb(*folha)
+                cx = tx + rr.uniform(-larg * 0.17, larg * 0.13)
+                cy = alt * 0.24 + rr.uniform(-alt * 0.08, alt * 0.07)
+                cr.arc(cx, cy, rr.uniform(larg * 0.05, larg * 0.085), 0, 2 * math.pi)
+                cr.fill()
+            if t["est"] == "primavera":
+                rp = random.Random(8)
+                cr.set_source_rgb(1, 0.76, 0.86)
+                for _ in range(10):
+                    cr.arc(tx + rp.uniform(-larg * 0.15, larg * 0.11), alt * 0.24 + rp.uniform(-alt * 0.07, alt * 0.06), 2.2, 0, 2 * math.pi)
+                    cr.fill()
+        self.desenhar_casa(cr, larg, alt, tx, nf)
+
+    def desenhar_casa(self, cr, larg, alt, tx, nf):
+        w, hh = larg * 0.15, alt * 0.14
+        x, y = tx - w * 0.6, alt * 0.30
+        cr.set_source_rgb(*_entre((0.56, 0.39, 0.22), (0.16, 0.12, 0.09), nf))
+        cr.rectangle(x, y, w, hh)
+        cr.fill()
+        cr.set_source_rgb(*_entre((0.5, 0.26, 0.2), (0.14, 0.10, 0.08), nf))
+        cr.move_to(x - 4, y)
+        cr.line_to(x + w / 2, y - hh * 0.5)
+        cr.line_to(x + w + 4, y)
+        cr.close_path()
+        cr.fill()
+        cr.set_source_rgb(*_entre((1, 0.86, 0.5), (0.30, 0.30, 0.42), nf))
+        cr.rectangle(x + w * 0.3, y + hh * 0.3, w * 0.4, hh * 0.4)
+        cr.fill()
+        cr.set_source_rgba(0, 0, 0, 0.3)
+        cr.set_line_width(1.4)
+        cr.rectangle(x + w * 0.3, y + hh * 0.3, w * 0.4, hh * 0.4)
+        cr.stroke()
+        cr.set_source_rgb(*_entre((0.5, 0.34, 0.18), (0.15, 0.11, 0.08), nf))
+        cr.set_line_width(2)
+        lx = x + w * 0.5
+        cr.move_to(lx - 5, y + hh)
+        cr.line_to(lx - 5, alt * 0.70)
+        cr.move_to(lx + 5, y + hh)
+        cr.line_to(lx + 5, alt * 0.70)
+        cr.stroke()
+        for ry in range(int(y + hh) + 6, int(alt * 0.70), 10):
+            cr.move_to(lx - 5, ry)
+            cr.line_to(lx + 5, ry)
+            cr.stroke()
+
+    def desenhar_pool(self, cr, larg, alt):
+        x, y = larg * LUGAR["piscina"][0], alt * LUGAR["piscina"][1]
+        for raio, cor in ((larg * 0.17, (0.85, 0.85, 0.9)), (larg * 0.15, (0.25, 0.62, 0.9))):
+            cr.save()
+            cr.translate(x, y)
+            cr.scale(1, 0.4)
+            cr.set_source_rgb(*cor)
+            cr.arc(0, 0, raio, 0, 2 * math.pi)
+            cr.fill()
+            cr.restore()
+
+    def desenhar_boneco(self, cr, larg, alt):
+        x, y = larg * 0.80, alt * 0.86
+        cr.set_source_rgb(0.97, 0.98, 1.0)
+        for dy, rr in ((0, 16), (-20, 12), (-36, 9)):
+            cr.new_sub_path()
+            cr.arc(x, y + dy, rr, 0, 2 * math.pi)
+            cr.fill()
+        cr.set_source_rgb(0.1, 0.1, 0.1)
+        for ex in (-3, 3):
+            cr.new_sub_path()
+            cr.arc(x + ex, y - 38, 1.3, 0, 2 * math.pi)
+            cr.fill()
+        cr.set_source_rgb(0.95, 0.5, 0.1)
+        cr.move_to(x, y - 35)
+        cr.line_to(x + 10, y - 33)
+        cr.line_to(x, y - 31)
+        cr.close_path()
+        cr.fill()
+
+    # ---- partículas de chuva, neve e folhas ----
+    def passo_gotas(self):
+        t = self.tema_cena()
+        tipo = ("chuva" if t["cat"] in ("chuva", "tempestade") else "neve" if t["cat"] == "neve"
+                else "folha" if t["est"] == "outono" else None)
+        if not self._gotas or self._gotas[0] != tipo:
+            n = {"chuva": 70, "neve": 55, "folha": 16}.get(tipo, 0)
+            self._gotas = (tipo, [[random.random(), random.random(), random.uniform(0.6, 1.5)] for _ in range(n)])
+        tipo, pts = self._gotas
+        for p in pts:
+            if tipo == "chuva":
+                p[1] += 0.05 * p[2]
+                p[0] -= 0.004
+            elif tipo == "neve":
+                p[1] += 0.006 * p[2]
+                p[0] += math.sin(p[1] * 9) * 0.002
+            else:
+                p[1] += 0.004 * p[2]
+                p[0] += math.sin(p[1] * 6) * 0.003
+            if p[1] > 1:
+                p[1] -= 1.05
+                p[0] = random.random()
+            p[0] %= 1.0
+
+    def desenhar_gotas(self, cr, larg, alt, t):
+        if not self._gotas or not self._gotas[0]:
+            return
+        tipo, pts = self._gotas
+        if tipo == "chuva":
+            cr.set_source_rgba(0.62, 0.76, 1.0, 0.6)
+            cr.set_line_width(1.3)
+            for px, py, s in pts:
+                x, y = px * larg, py * alt
+                cr.move_to(x, y)
+                cr.line_to(x - 3, y + 9 * s)
+                cr.stroke()
+        elif tipo == "neve":
+            cr.set_source_rgba(1, 1, 1, 0.9)
+            for px, py, s in pts:
+                cr.new_sub_path()
+                cr.arc(px * larg, py * alt, 1.6 * s, 0, 2 * math.pi)
+                cr.fill()
+        else:
+            for px, py, s in pts:
+                cr.save()
+                cr.translate(px * larg, py * alt)
+                cr.rotate(py * 6)
+                cr.scale(1.4, 0.7)
+                cr.set_source_rgba(0.85, 0.45, 0.12, 0.85)
+                cr.arc(0, 0, 3 * s, 0, 2 * math.pi)
+                cr.fill()
+                cr.restore()
+
+    # ---- o Lume com braços e pernas ----
+    def lume_cabeca(self, cr, cx, cy, r, expr="normal"):
+        lado = max(16, (int(round(2 * r)) // 4) * 4)
+        pix = self.face(expr, lado)
+        if not pix:
+            cr.set_source_rgb(*PELE)
+            cr.arc(cx, cy, r, 0, 2 * math.pi)
+            cr.fill()
+            return
+        cr.save()
+        if self.lume_dir < 0:
+            cr.translate(cx, 0)
+            cr.scale(-1, 1)
+            cr.translate(-cx, 0)
+        Gdk.cairo_set_source_pixbuf(cr, pix, cx - lado / 2, cy - lado / 2)
+        cr.paint()
+        cr.restore()
+
+    def pe(self, cr, fx, fy, esc):
+        """Sapatinho arredondado na ponta do membro."""
+        cr.set_source_rgb(0.52, 0.34, 0.17)
+        cr.save()
+        cr.translate(fx + self.lume_dir * 2.5 * esc, fy + 1 * esc)
+        cr.scale(1.5, 1.0)
+        cr.arc(0, 0, 3.6 * esc, 0, 2 * math.pi)
+        cr.fill()
+        cr.restore()
+
+    def bracos(self, cr, cx, cy, r, esc, bal):
+        arm = 11 * esc
+        cr.set_source_rgb(*PELE)
+        cr.set_line_width(7 * esc)
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        angs = (0.5 * math.sin(self.lume_fase + math.pi), 0.5 * math.sin(self.lume_fase)) if bal else (0.3, -0.3)
+        for ang, sgn in ((angs[0], -1), (angs[1], 1)):
+            shx, shy = cx + sgn * r * 0.55, cy + r * 0.2
+            hx = shx + sgn * math.cos(ang) * arm
+            hy = shy + abs(math.sin(ang)) * arm * 0.5 + arm * 0.5
+            cr.set_source_rgb(*PELE)
+            cr.set_line_width(7 * esc)
+            cr.move_to(shx, shy)
+            cr.line_to(hx, hy)
+            cr.stroke()
+            cr.set_source_rgb(*PELE)
+            cr.new_sub_path()
+            cr.arc(hx, hy, 3.6 * esc, 0, 2 * math.pi)
+            cr.fill()
+
+    def pernas_andando(self, cr, cx, cy, r, esc, andando):
+        leg = 10 * esc
+        hipY = cy - leg
+        amp = 0.5 if andando else 0.0
+        a0 = amp * math.sin(self.lume_fase)
+        a1 = amp * math.sin(self.lume_fase + math.pi)
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        for ang, sgn in ((a0, -1), (a1, 1)):
+            hx, hy = cx + sgn * r * 0.34, hipY
+            fx, fy = hx + math.sin(ang) * leg, hy + math.cos(ang) * leg
+            cr.set_source_rgb(*PELE)
+            cr.set_line_width(8 * esc)
+            cr.move_to(hx, hy)
+            cr.line_to(fx, fy)
+            cr.stroke()
+            self.pe(cr, fx, fy, esc)
+
+    def pernas_sentado(self, cr, cx, cy, esc):
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        for sgn in (-1, 1):
+            kx = cx + sgn * 6 * esc
+            fx, fy = kx + self.lume_dir * 11 * esc, cy - 3 * esc
+            cr.set_source_rgb(*PELE)
+            cr.set_line_width(8 * esc)
+            cr.move_to(kx, cy - 11 * esc)
+            cr.line_to(fx, fy)
+            cr.stroke()
+            self.pe(cr, fx, fy, esc)
+
+    def desenhar_lume(self, cr, cx, cy, esc, estado, item):
+        r = 24 * esc
+        if estado == "piscina":
+            bodyCy = cy - r * 0.6
+            self.bracos(cr, cx, bodyCy, r, esc, True)
+            self.lume_cabeca(cr, cx, bodyCy, r, "feliz")
+            cr.save()
+            cr.translate(cx, cy)
+            cr.scale(1, 0.4)
+            cr.set_source_rgba(0.25, 0.6, 0.9, 0.78)
+            cr.arc(0, 0, r * 1.5, 0, 2 * math.pi)
+            cr.fill()
+            cr.restore()
+            cr.set_source_rgba(1, 1, 1, 0.5)
+            cr.set_line_width(1.5)
+            for dy in (-2, 2):
+                cr.move_to(cx - r, cy + dy)
+                cr.curve_to(cx - r / 2, cy + dy - 2, cx + r / 2, cy + dy + 2, cx + r, cy + dy)
+                cr.stroke()
+            return
+        andando = estado == "andando"
+        bob = abs(math.sin(self.lume_fase)) * 2.5 * esc if andando else 0.0
+        bodyCy = cy - 10 * esc - r * 0.82 - bob
+        if estado == "chocolate":
+            self.pernas_sentado(cr, cx, cy, esc)
+            bodyCy = cy - r * 0.7
+        else:
+            self.pernas_andando(cr, cx, cy, r, esc, andando)
+        self.bracos(cr, cx, bodyCy, r, esc, andando)
+        expr = "feliz" if estado in ("balanco", "mangueira", "chocolate", "boneco") else "normal"
+        self.lume_cabeca(cr, cx, bodyCy, r, expr)
+        if item == "cachecol":
+            self.prop_cachecol(cr, cx, bodyCy, r, esc)
+        if item == "guarda":
+            self.prop_guarda(cr, cx, bodyCy, r, esc)
+        if estado == "mangueira":
+            self.prop_mangueira(cr, cx, bodyCy, r, esc)
+        if estado == "chocolate":
+            self.prop_chocolate(cr, cx, bodyCy, r, esc)
+
+    def prop_cachecol(self, cr, cx, cy, r, esc):
+        cr.set_source_rgb(0.82, 0.22, 0.26)
+        cr.save()
+        cr.translate(cx, cy + r * 0.72)
+        cr.scale(1, 0.5)
+        cr.arc(0, 0, r * 0.68, 0, 2 * math.pi)
+        cr.fill()
+        cr.restore()
+        cr.rectangle(cx + self.lume_dir * r * 0.4, cy + r * 0.7, 4 * esc, r * 0.6)
+        cr.fill()
+
+    def prop_guarda(self, cr, cx, cy, r, esc):
+        hx = cx + self.lume_dir * r * 0.55
+        topy = cy - r * 2.1
+        cr.set_source_rgb(0.4, 0.3, 0.2)
+        cr.set_line_width(2.4 * esc)
+        cr.move_to(hx, cy + r * 0.2)
+        cr.line_to(hx, topy)
+        cr.stroke()
+        cr.set_source_rgb(0.86, 0.26, 0.30)
+        cr.arc(hx, topy, r * 1.3, math.pi, 2 * math.pi)
+        cr.close_path()
+        cr.fill()
+        cr.set_source_rgba(0, 0, 0, 0.15)
+        cr.set_line_width(1)
+        for d in (-0.66, 0, 0.66):
+            cr.move_to(hx, topy)
+            cr.line_to(hx + r * 1.3 * d, topy)
+            cr.stroke()
+
+    def prop_mangueira(self, cr, cx, cy, r, esc):
+        hx, hy = cx + self.lume_dir * r * 0.9, cy + r * 0.25
+        cr.set_source_rgb(0.2, 0.6, 0.3)
+        cr.set_line_width(3 * esc)
+        cr.move_to(hx - self.lume_dir * 6 * esc, hy + 4 * esc)
+        cr.line_to(hx, hy)
+        cr.stroke()
+        pts = []
+        for k in range(10):
+            fx = hx + self.lume_dir * k * 6 * esc
+            fy = hy - math.sin(k / 9 * math.pi) * 20 * esc + k * k * 0.3 * esc
+            pts.append((fx, fy))
+        cr.set_source_rgba(0.55, 0.8, 1.0, 0.8)
+        cr.set_line_width(2.5 * esc)
+        cr.move_to(*pts[0])
+        for p in pts[1:]:
+            cr.line_to(*p)
+        cr.stroke()
+        cr.set_source_rgba(0.6, 0.85, 1, 0.7)
+        for p in pts[-3:]:
+            cr.new_sub_path()
+            cr.arc(p[0], p[1], 1.8 * esc, 0, 2 * math.pi)
+            cr.fill()
+
+    def prop_chocolate(self, cr, cx, cy, r, esc):
+        mx, my = cx + self.lume_dir * r * 0.7, cy + r * 0.35
+        cr.set_source_rgb(0.95, 0.95, 0.92)
+        self.retangulo(cr, mx - 5 * esc, my - 5 * esc, 11 * esc, 10 * esc, 2 * esc)
+        cr.fill()
+        cr.set_line_width(2 * esc)
+        cr.arc(mx + 7 * esc, my, 3.5 * esc, -math.pi / 2, math.pi / 2)
+        cr.stroke()
+        cr.set_source_rgb(0.42, 0.24, 0.12)
+        cr.rectangle(mx - 4 * esc, my - 4 * esc, 9 * esc, 2.5 * esc)
+        cr.fill()
+        cr.set_source_rgba(1, 1, 1, 0.5)
+        cr.set_line_width(1.6 * esc)
+        tt = time.monotonic() * 2
+        for dx in (-2 * esc, 2 * esc):
+            cr.move_to(mx + dx, my - 6 * esc)
+            cr.curve_to(mx + dx + math.sin(tt) * 3 * esc, my - 11 * esc, mx + dx - 3 * esc, my - 14 * esc,
+                        mx + dx + math.sin(tt + 1) * 2 * esc, my - 18 * esc)
+            cr.stroke()
+
+    def desenhar_balanco(self, cr, larg, alt, com_lume):
+        pvx, pvy = larg * BALANCO[0], alt * BALANCO[1]
+        ropeLen = alt * 0.34
+        ang = 0.5 * math.sin(self.swing_fase) if com_lume else 0.0
+        seatW = 44
+        ends = []
+        cr.set_source_rgb(0.35, 0.25, 0.14)
+        cr.set_line_width(2)
+        for off in (-seatW / 2, seatW / 2):
+            ex = pvx + math.sin(ang) * ropeLen + off * math.cos(ang)
+            ey = pvy + math.cos(ang) * ropeLen - off * math.sin(ang)
+            ends.append((ex, ey))
+            cr.move_to(pvx, pvy)
+            cr.line_to(ex, ey)
+            cr.stroke()
+        cr.set_line_width(5)
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.set_source_rgb(0.5, 0.33, 0.16)
+        cr.move_to(*ends[0])
+        cr.line_to(*ends[1])
+        cr.stroke()
+        if com_lume:
+            sx = pvx + math.sin(ang) * ropeLen
+            sy = pvy + math.cos(ang) * ropeLen
+            esc = self.escala(sy / alt)
+            r = 24 * esc
+            cr.set_line_cap(cairo.LINE_CAP_ROUND)
+            for sgn in (-1, 1):
+                fx, fy = sx + 13 * esc + sgn * 3 * esc, sy + 7 * esc
+                cr.set_source_rgb(*PELE)
+                cr.set_line_width(8 * esc)
+                cr.move_to(sx + sgn * 6 * esc, sy - 2 * esc)
+                cr.line_to(fx, fy)
+                cr.stroke()
+                self.pe(cr, fx, fy, esc)
+            bodyCy = sy - r * 0.9
+            cr.set_source_rgb(*PELE)
+            cr.set_line_width(4.5 * esc)
+            for e in ends:
+                cr.move_to(sx, bodyCy + r * 0.1)
+                cr.line_to(e[0], e[1])
+                cr.stroke()
+            self.lume_cabeca(cr, sx, bodyCy, r, "feliz")
+
+    def desenhar_cena(self, area, cr):
+        larg, alt = area.get_allocated_width(), area.get_allocated_height()
+        if larg < 1 or alt < 1:
+            return
+        cr.set_source_surface(self.cena_surface(larg, alt), 0, 0)
+        cr.paint()
+        t = self.tema_cena()
+        cx, cy = larg * self.lume_x, alt * self.lume_y
+        esc = self.escala(self.lume_y)
+        self.desenhar_balanco(cr, larg, alt, self.estado == "balanco")
+        if self.estado != "balanco":
+            self.desenhar_lume(cr, cx, cy, esc, self.estado, self.item)
+        self.desenhar_gotas(cr, larg, alt, t)
+        fala = self.lume_msgs[self.lume_i % len(self.lume_msgs)] if self.lume_msgs else None
+        if fala and self.estado in ("parado", "chocolate", "mangueira", "boneco", "piscina"):
+            self.desenhar_balao(cr, area, cx, cy - 64 * esc, fala, base=cy)
+        if self.hora_vista:
+            self.desenhar_canto(area, cr)
+
+    def retangulo(self, cr, x, y, w, h, r):
+        cr.new_sub_path()
+        cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+        cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+        cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+        cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+        cr.close_path()
+
+    def desenhar_balao(self, cr, area, px, topo, fala, base=None):
+        layout = area.create_pango_layout(fala["texto"])
+        layout.set_font_description(Pango.FontDescription("Cantarell 13"))
+        larg = area.get_allocated_width()
+        layout.set_width(min(250, larg - 40) * Pango.SCALE)
+        layout.set_wrap(Pango.WrapMode.WORD_CHAR)
+        tw, th = layout.get_pixel_size()
+        pad = 10
+        iw = 30 if fala.get("cat") else 0
+        w, h = tw + iw + pad * 2, th + pad * 2
+        x = min(max(px - w / 2, 8), larg - w - 8)
+        y = topo - h - 9
+        acima = y >= 6  # sem espaço em cima (Lume no alto da tela), o balão vai para baixo dele
+        if not acima:
+            y = (base if base is not None else topo) + 9
+        cor = (0x3a / 255, 0x2d / 255, 0x5c / 255, 0.92)
+        self.retangulo(cr, x, y, w, h, 12)
+        cr.set_source_rgba(*cor)
+        cr.fill()
+        tx = min(max(px, x + 16), x + w - 16)
+        if acima:
+            cr.move_to(tx - 7, y + h - 1)
+            cr.line_to(tx + 7, y + h - 1)
+            cr.line_to(tx, y + h + 9)
+        else:
+            cr.move_to(tx - 7, y + 1)
+            cr.line_to(tx + 7, y + 1)
+            cr.line_to(tx, y - 9)
+        cr.close_path()
+        cr.set_source_rgba(*cor)
+        cr.fill()
+        if fala.get("cat"):
+            self.icone_tempo(cr, x + pad + 11, y + h / 2, 11, fala["cat"])
+        cr.set_source_rgb(1, 1, 1)
+        cr.move_to(x + pad + iw, y + pad)
+        PangoCairo.show_layout(cr, layout)
+
+    def icone_tempo(self, cr, cx, cy, r, cat):
+        cr.save()
+        cr.translate(cx, cy)
+
+        def nuvem():
             cr.set_source_rgb(1, 1, 1)
-            cr.move_to(22, y + 6)
-            PangoCairo.show_layout(cr, t)
+            for dx, dy, rr in ((-r * 0.5, r * 0.1, r * 0.5), (0, -r * 0.2, r * 0.6), (r * 0.55, r * 0.1, r * 0.46)):
+                cr.arc(dx, dy, rr, 0, 2 * math.pi)
+                cr.fill()
+            cr.rectangle(-r, 0.0, 2 * r, r * 0.5)
+            cr.fill()
+        if cat == "sol":
+            cr.set_source_rgb(1, 0.82, 0.3)
+            cr.set_line_width(2)
+            for k in range(8):
+                a = k * math.pi / 4
+                cr.move_to(math.cos(a) * r * 0.78, math.sin(a) * r * 0.78)
+                cr.line_to(math.cos(a) * r, math.sin(a) * r)
+            cr.stroke()
+            cr.arc(0, 0, r * 0.55, 0, 2 * math.pi)
+            cr.fill()
+        elif cat == "lua":
+            cr.set_source_rgb(0.97, 0.95, 0.75)
+            cr.arc(0, 0, r * 0.75, 0, 2 * math.pi)
+            cr.fill()
+            cr.set_source_rgba(0x3a / 255, 0x2d / 255, 0x5c / 255, 1)
+            cr.arc(r * 0.35, -r * 0.1, r * 0.66, 0, 2 * math.pi)
+            cr.fill()
+        elif cat == "neblina":
+            cr.set_source_rgb(0.9, 0.9, 0.9)
+            cr.set_line_width(2)
+            for i in range(3):
+                cr.move_to(-r, (i - 1) * r * 0.55)
+                cr.line_to(r, (i - 1) * r * 0.55)
+            cr.stroke()
+        elif cat == "chuva":
+            nuvem()
+            cr.set_source_rgb(0.5, 0.72, 1.0)
+            cr.set_line_width(2)
+            for dx in (-r * 0.4, 0, r * 0.4):
+                cr.move_to(dx, r * 0.55)
+                cr.line_to(dx - r * 0.12, r * 0.95)
+            cr.stroke()
+        elif cat == "neve":
+            nuvem()
+            cr.set_source_rgb(1, 1, 1)
+            for dx in (-r * 0.4, 0, r * 0.4):
+                cr.arc(dx, r * 0.82, r * 0.1, 0, 2 * math.pi)
+                cr.fill()
+        elif cat == "tempestade":
+            nuvem()
+            cr.set_source_rgb(1, 0.82, 0.3)
+            cr.set_line_width(2)
+            cr.move_to(r * 0.1, r * 0.5)
+            cr.line_to(-r * 0.2, r * 0.95)
+            cr.line_to(r * 0.05, r * 0.95)
+            cr.line_to(-r * 0.15, r * 1.3)
+            cr.stroke()
+        else:
+            nuvem()
+        cr.restore()
 
 
 # ---------- Galeria ----------
@@ -516,21 +1451,28 @@ class Janela(Gtk.ApplicationWindow):
     # Início
     def inicio(self):
         lista = quadro.fotos()
+        a = quadro.ajustes()
+        lume = a.get("fundo") == "lume"
         topo = Gtk.Box(spacing=6, homogeneous=True)
         comecar = botao("Começar", self.app.comecar, "principal")
-        comecar.set_sensitive(bool(lista))
+        comecar.set_sensitive(bool(lista) or lume)
         for b in (comecar, botao("Adicionar", self.adicionar), botao("Ajustes", self.ajustes)):
             topo.pack_start(b, True, True, 0)
         c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         c.pack_start(topo, False, False, 0)
+        if lume:
+            inicia = f"começa após {a['minutos']} min sem uso" if a["minutos"] else "começa pelo botão"
+            c.pack_start(rotulo(f"Mostrando o Lume num cenário que acompanha a hora do dia · {inicia}.", "fraco"), False, False, 0)
         if lista:
-            m = quadro.ajustes()["minutos"]
+            m = a["minutos"]
             c.pack_start(rotulo(f"{fotos_n(len(lista))} no quadro · " + (f"começa após {m} min sem uso" if m else "só começa pelo botão"),
                                 "fraco"), False, False, 0)
             c.pack_start(Grade(lista, lambda f, _b: self.uma(f)), True, True, 0)
-        else:
+        elif not lume:
             c.pack_start(rotulo("Nenhuma foto no quadro ainda.\n\nToque em Adicionar para trazer fotos do Google Fotos, do celular "
                                 "ou deste aparelho.", "fraco", xalign=0.5), True, True, 0)
+        else:
+            c.pack_start(rotulo("", "fraco"), True, True, 0)
         self.pagina(None, c)
 
     def uma(self, caminho):
@@ -826,9 +1768,12 @@ class Janela(Gtk.ApplicationWindow):
     def ajustes(self):
         nomes = {"suave": "Suave", "zoom": "Zoom lento", "deslizar": "Deslizar", "variar": "Variar"}
         a = quadro.ajustes()
-        textos = {"minutos": lambda v: f"{v} min" if v else "Nunca", "segundos": lambda v: f"{v} s" if v < 60 else f"{v // 60} min",
-                  "transicao": nomes.get, "hora": lambda v: "Sim" if v else "Não", "noite": lambda v: "Sim" if v else "Não",
-                  "escurece": lambda v: f"{v} h", "clareia": lambda v: f"{v} h"}
+        sim_nao = lambda v: "Sim" if v else "Não"
+        textos = {"fundo": {"fotos": "Fotos", "lume": "Lume"}.get,
+                  "minutos": lambda v: f"{v} min" if v else "Nunca", "segundos": lambda v: f"{v} s" if v < 60 else f"{v // 60} min",
+                  "transicao": nomes.get, "hora": sim_nao, "noite": sim_nao,
+                  "escurece": lambda v: f"{v} h", "clareia": lambda v: f"{v} h",
+                  "noticias_ia": sim_nao, "noticias_rh": sim_nao}
         c = coluna()
 
         def linha(chave, nome):
@@ -838,22 +1783,38 @@ class Janela(Gtk.ApplicationWindow):
             def mexer(passo):
                 novo = quadro.mudar(chave, passo)
                 valor.set_text(textos[chave](novo[chave]))
-                horas.set_visible(novo["noite"])
+                atualizar(novo)
             l.pack_start(rotulo(nome), True, True, 0)
             l.pack_start(botao(f"{nome}: menos", lambda: mexer(-1), icone="list-remove-symbolic"), False, False, 0)
             l.pack_start(valor, False, False, 0)
             l.pack_start(botao(f"{nome}: mais", lambda: mexer(1), icone="list-add-symbolic"), False, False, 0)
             return l
         horas = coluna()
-        for w in (linha("minutos", "Começar sem uso após"), linha("segundos", "Cada foto fica"), linha("transicao", "Transição"),
-                  linha("hora", "Hora e tempo na foto"), linha("noite", "Tela escura à noite"), horas):
-            c.add(w)
         horas.add(linha("escurece", "Escurece às"))
         horas.add(linha("clareia", "Clareia às"))
+        r_seg = linha("segundos", "Cada foto fica")
+        r_trans = linha("transicao", "Transição")
+        r_hora = linha("hora", "Hora e tempo no canto")
+        r_noite = linha("noite", "Tela escura à noite")
+        r_ia = linha("noticias_ia", "Notícias de IA")
+        r_rh = linha("noticias_rh", "Notícias de RH")
+        so_fotos = [r_seg, r_trans, r_noite]
+        so_lume = [r_ia, r_rh]
+        for w in (linha("fundo", "O que mostrar"), linha("minutos", "Começar sem uso após"),
+                  r_seg, r_trans, r_hora, r_ia, r_rh, r_noite, horas):
+            c.add(w)
+
+        def atualizar(a):
+            lume = a.get("fundo") == "lume"
+            for w in so_fotos:
+                w.set_visible(not lume)
+            for w in so_lume:
+                w.set_visible(lume)
+            horas.set_visible(not lume and a["noite"])
         if quadro.google().get("client_id"):
             c.add(botao("Sair do Google Fotos", lambda: em_segundo_plano(lambda: quadro.esquecer(tudo=True), lambda _r, _e: self.ajustes())))
         self.pagina("Ajustes do quadro", self.rolavel(c))
-        horas.set_visible(a["noite"])
+        atualizar(a)
 
 
 class App(Gtk.Application):
@@ -872,7 +1833,8 @@ class App(Gtk.Application):
     def do_command_line(self, linha):
         if "--comecar" in linha.get_arguments():
             # Ninguém está mexendo, mas um envio ou uma escolha no celular pode estar em andamento
-            if not self.apresentacao and not (self.janela and self.janela.ocupada) and quadro.fotos():
+            tem = quadro.fotos() or quadro.ajustes().get("fundo") == "lume"
+            if not self.apresentacao and not (self.janela and self.janela.ocupada) and tem:
                 self.comecar(sozinha=True)
             return 0
         if not self.janela:

@@ -1,5 +1,12 @@
 # Novidades
 
+## 1.18.0
+- Quadro: novo modo Lume. Em Ajustes > "O que mostrar", escolha entre as suas Fotos ou o Lume.
+- No modo Lume, o personagem ganhou braços e pernas e passeia por um cenário com árvore, casa na árvore e balanço, onde ele balança de vez em quando.
+- O cenário acompanha a hora do dia (amanhece e anoitece) e muda com o tempo e a estação: no calor ele vai à piscina, brinca na mangueira e no balanço; no frio toma chocolate quente; na chuva abre o guarda-chuva; na neve faz um boneco; no outono caem folhas.
+- Quadro: a hora e a temperatura no canto agora mostram o ícone do tempo do momento, tanto nas fotos quanto no modo Lume.
+- Modo Lume: um balão traz curiosidades, a previsão e notícias de tecnologia/IA e de RH, que você liga ou desliga em Ajustes.
+
 ## 1.17.0
 - Internet com barra fina: voltar, endereço, abas e menu ficam na própria barra do raspOS, e a página ganha um terço a mais de altura.
 - Tocar no endereço abre um campo largo com o teclado e sugestões dos favoritos e do histórico.

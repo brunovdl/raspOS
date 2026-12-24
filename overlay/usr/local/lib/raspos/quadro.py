@@ -32,10 +32,12 @@ LADO = 1600            # basta para qualquer tela do Pi e ocupa uns 300 KB
 PONTOS = 150_000_000   # acima disso a foto não cabe na memória
 ENVIO = 60 << 20       # maior arquivo aceito do celular
 LIVRE = 1 << 30        # espaço que sempre sobra no cartão
-PADRAO = {"minutos": 5, "segundos": 10, "transicao": "suave", "hora": True, "noite": True, "escurece": 23, "clareia": 7}
-OPCOES = {"minutos": (0, 1, 2, 3, 5, 10, 15, 30, 60), "segundos": (5, 10, 15, 30, 60, 300),
+PADRAO = {"fundo": "fotos", "minutos": 5, "segundos": 10, "transicao": "suave", "hora": True, "noite": True,
+          "escurece": 23, "clareia": 7, "noticias_ia": True, "noticias_rh": True}
+OPCOES = {"fundo": ("fotos", "lume"), "minutos": (0, 1, 2, 3, 5, 10, 15, 30, 60), "segundos": (5, 10, 15, 30, 60, 300),
           "transicao": ("suave", "zoom", "deslizar", "variar"), "hora": (False, True), "noite": (False, True),
-          "escurece": tuple(range(24)), "clareia": tuple(range(24))}
+          "escurece": tuple(range(24)), "clareia": tuple(range(24)),
+          "noticias_ia": (False, True), "noticias_rh": (False, True)}
 
 
 class Erro(Exception):
