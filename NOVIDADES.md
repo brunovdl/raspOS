@@ -1,5 +1,15 @@
 # Novidades
 
+## 1.19.0
+- Lume no celular e no computador: em Ajustes do Lume > "Usar no celular ou computador", aponte a câmera para o QR code e converse com ele de qualquer aparelho da casa. Só funciona na sua rede, e você pode tirar um aparelho quando quiser.
+- Lume: você escolhe quando ele pede autorização: sempre, só quando há risco ou nunca. O padrão é só quando há risco, e ele agora pergunta bem menos.
+- Lume: ele vê, cria, muda, pausa e apaga as rotinas da Casa, controla a TV e abre os apps do raspOS.
+- Lume no Email: ele procura, lê, organiza, apaga e desfaz, mas não envia. Vem desligado; ligue em Ajustes do Lume > "Mexer no meu email". O que ele ler vai para a IA de fora que você escolheu.
+- Lume no Email: apagar leva para a lixeira. Para mais de 10 mensagens, ele mostra antes de quem elas são e pede um toque, menos no modo que nunca pergunta.
+- Quadro, modo Lume: ele agora mora numa casa no chão. Quando chove ele corre para dentro, à noite dorme na cama, e você o vê pela janela.
+- Quadro, modo Lume: o Lume ganhou vida própria. Tem sono, fome, tédio e curiosidade, e decide sozinho se cozinha, lê, dança, desenha, rega as flores, joga bola ou olha as estrelas.
+- Quadro, modo Lume: com chuva, o céu fica fechado.
+
 ## 1.18.0
 - Quadro: novo modo Lume. Em Ajustes > "O que mostrar", escolha entre as suas Fotos ou o Lume.
 - No modo Lume, o personagem ganhou braços e pernas e passeia por um cenário com árvore, casa na árvore e balanço, onde ele balança de vez em quando.

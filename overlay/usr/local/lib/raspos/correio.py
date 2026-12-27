@@ -2,6 +2,7 @@
 """Email do raspOS sem as telas: contas, IMAP, SMTP e a cópia local das mensagens recentes.
 
 Uso: correio.py verificar   procura mensagens novas em todas as contas e grava o aviso que a barra mostra
+     correio.py lume        atende um pedido do Lume (JSON na entrada, JSON na saída)
 """
 import base64
 import contextlib
@@ -34,6 +35,7 @@ CONTAS = f"{PASTA}/contas.json"  # tem as senhas: só o dono lê
 AVISOS = f"{PASTA}/avisos.json"
 ESCRITAS = f"{PASTA}/escritas.json"  # mensagens que estavam sendo escritas quando o app fechou
 BANCO = f"{PASTA}/correio.db"
+DESFAZER = f"{PASTA}/lume-desfazer.json"  # para onde foram as mensagens que o Lume levou, para poder devolver
 MENSAGENS = os.path.expanduser("~/.cache/raspos-email")
 LIMITE_CACHE = 150 << 20
 LIMITE_TEXTO = 30000
@@ -433,7 +435,7 @@ class Conta:
 
     def __init__(self, dados):
         self.d, self.id, self.email = dados, dados["id"], dados["email"]
-        self.trava, self.imap, self.aberta = threading.RLock(), None, None
+        self.trava, self.imap, self.aberta, self.outras = threading.RLock(), None, None, []
 
     # Ligação
     def ligar(self):
@@ -544,6 +546,7 @@ class Conta:
                     if achada:
                         achadas[papel] = achada
             achadas.setdefault("entrada", "INBOX")
+            self.outras = sorted(n for _curto, n in nomes if n not in achadas.values())
             return achadas
         novas = self.fazer(ler)
         with banco() as c:
@@ -707,20 +710,29 @@ class Conta:
 
     def mover(self, pasta, uids, papel):
         destino = self.pasta(papel, criar={"arquivo": "Archive", "lixeira": "Trash", "spam": "Junk"}.get(papel))
-        if not destino or destino == pasta:
-            return
+        if destino:
+            return self.levar(pasta, uids, destino)
+
+    def levar(self, pasta, uids, destino):
+        """Devolve os números novos das mensagens no destino, se o servidor contar."""
+        if destino == pasta:
+            return None
 
         def levar(i):
             if self.aberta != pasta:
                 self.abrir(i, pasta)
             l = ",".join(map(str, uids))
+            i.response("COPYUID")  # descarta o de um pedido anterior
             if "MOVE" in i._capacidades:
                 self.certo(i.uid("MOVE", l, aspas(destino)))
             else:
                 self.certo(i.uid("COPY", l, aspas(destino)))
                 self.remover(i, l)
-        self.fazer(levar)
+            m = re.search(rb"\d+ \S+ ([\d:,]+)", (i.response("COPYUID")[1] or [b""])[-1] or b"")
+            return m and m[1].decode()
+        novos = self.fazer(levar)
         self.esquecer(pasta, uids)
+        return novos
 
     def excluir_de_vez(self, pasta, uids):
         def tirar(i):
@@ -980,8 +992,294 @@ def verificar():
     podar()
 
 
+# O Lume: lista, procura, lê e organiza. Não envia nada e nunca vê as senhas.
+class Lume:
+    PASTAS = tuple(p for p in PAPEIS if p != "estrela")
+    MOSTRA, MAXIMO, LETRAS, RESUMO = 15, 5000, 2300, 3000
+    FILTROS = {"de", "remetentes", "palavra", "assunto", "texto", "desde", "antes_de", "nao_lidas", "com_estrela"}
+    MARCAR = {"marcar lida": ("\\Seen", True), "marcar não lida": ("\\Seen", False),
+              "pôr estrela": ("\\Flagged", True), "tirar estrela": ("\\Flagged", False)}
+    LEVAR = {"arquivar": "arquivo", "apagar": "lixeira", "spam": "spam", "levar à entrada": "entrada"}
+
+    def __init__(self):
+        self.contas = [Conta(d) for d in contas()]
+        if not self.contas:
+            raise Erro("Nenhuma conta conectada no app Email.")
+
+    def atender(self, p):
+        return {"procurar": self.procurar, "ler": self.ler, "mexer": self.mexer, "pastas": self.pastas, "resumo": self.resumo}[p.pop("acao")](**p)
+
+    # Cada mensagem tem um código curto: [conta/pasta/número]. A pasta é o papel dela ou, nas criadas pela pessoa, =nome
+    def nome_pasta(self, conta, pasta):
+        nome = pasta[1:] if pasta.startswith("=") else conta.pastas().get(pasta)
+        if not nome:
+            raise Erro(f"Não existe a pasta {pasta} em {conta.email}.")
+        return nome
+
+    def achar(self, codigos):
+        """{(conta, pasta): [uid]} dos códigos."""
+        grupos = {}
+        for cod in codigos:
+            m = re.fullmatch(r"\[?([0-9a-f]{4})/(.+)/(\d+)\]?", str(cod).strip())
+            conta = m and next((c for c in self.contas if c.id.startswith(m[1])), None)
+            if not conta:
+                raise Erro(f"O código {cod} não existe. Copie inteiro o que a busca devolveu, como {self.contas[0].id[:4]}/entrada/123.")
+            grupos.setdefault((conta, m[2]), []).append(int(m[3]))
+        return grupos
+
+    @staticmethod
+    def data(d):
+        try:
+            t = time.strptime(str(d), "%Y-%m-%d")
+        except ValueError as e:
+            raise Erro("As datas são no formato AAAA-MM-DD.") from e
+        return f"{t.tm_mday:02}-{'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split()[t.tm_mon - 1]}-{t.tm_year}"
+
+    def filtrar(self, conta, pasta, f):
+        """Números das mensagens da pasta que combinam com o filtro, da mais nova para a mais antiga."""
+        f = dict(f)  # o mesmo filtro vale para as outras contas
+        estranhos = [k for k, v in f.items() if k not in self.FILTROS and v not in (None, "", False)]
+        if estranhos:  # ignorar um filtro pegaria mensagens a mais
+            raise Erro(f"Não existe o filtro {', '.join(estranhos)}. Os que existem: {', '.join(sorted(self.FILTROS))}.")
+        varios = f.pop("remetentes", None) or []
+        grupos = [[{"de": r} for r in ([varios] if isinstance(varios, str) else varios) if str(r).strip()]] if varios else []
+        if varios and not grupos[0]:
+            raise Erro("Os remetentes vieram vazios.")
+        if v := str(f.pop("palavra", None) or "").strip():  # “99 freelas” também acha “99Freelas”
+            grupos.append([{campo: x} for campo in ("de", "assunto") for x in dict.fromkeys((v, v.replace(" ", "")))])
+        if grupos:  # qualquer um de cada grupo, e tudo o mais que foi pedido
+            uids = set(self.filtrar(conta, pasta, f))
+            for g in grupos:
+                uids &= {u for x in g for u in self.filtrar(conta, pasta, x)}
+            return sorted(uids, reverse=True)
+        criterios, literal = ["UNDELETED"], None
+        for campo, chave in (("de", "FROM"), ("assunto", "SUBJECT"), ("texto", "TEXT")):
+            v = " ".join(str(f.get(campo) or "").split())
+            if not v:
+                continue
+            if v.isascii():
+                criterios += [chave, '"' + v.replace("\\", "").replace('"', "") + '"']
+            elif literal:
+                raise Erro("Procure por um termo com acento de cada vez.")
+            else:
+                literal = (chave, v.encode())
+        for campo, chave in (("desde", "SINCE"), ("antes_de", "BEFORE")):
+            if f.get(campo):
+                criterios += [chave, self.data(f[campo])]
+        if f.get("nao_lidas"):
+            criterios.append("UNSEEN")
+        if f.get("com_estrela"):
+            criterios.append("FLAGGED")
+
+        def ler(i):
+            conta.abrir(i, pasta)
+            i.literal = literal and literal[1]
+            try:
+                d = conta.certo(i.uid("SEARCH", *(("CHARSET", "UTF-8") if literal else ()), *criterios, *((literal[0],) if literal else ())))
+            finally:
+                i.literal = None
+            return sorted((int(u) for u in (d[0] or b"").split()), reverse=True)
+        return conta.fazer(ler)
+
+    @staticmethod
+    def cabecalhos(conta, pasta, uids):
+        def ler(i):
+            if conta.aberta != pasta:
+                conta.abrir(i, pasta)
+            return conta.cabecalhos(i, pasta, uids)
+        return conta.fazer(ler)
+
+    def linha(self, conta, pasta, m):
+        marcas = "".join(t for t, sim in ((" [não lida]", not m["lida"]), (" [estrela]", m["estrela"]), (" [anexo]", m["anexo"])) if sim)
+        return (f"[{conta.id[:4]}/{pasta}/{m['uid']}] {time.strftime('%d/%m/%Y %H:%M', time.localtime(m['data']))}{marcas} "
+                f"{m['de'][:40]}: {(m['assunto'] or '(sem assunto)')[:80]}")
+
+    @staticmethod
+    def por_remetente(conta, pasta, uids):
+        """{endereço: [quantas, nome, um assunto]} das mensagens."""
+        def ler(i):
+            if conta.aberta != pasta:
+                conta.abrir(i, pasta)
+            r = {}
+            for n in range(0, len(uids), 500):
+                d = conta.certo(i.uid("FETCH", ",".join(map(str, uids[n:n + 500])), "(UID BODY.PEEK[HEADER.FIELDS (FROM SUBJECT)])"))
+                for _attr, bruto in respostas(d):
+                    m = email.message_from_bytes(bruto)
+                    nome, e = (enderecos([m.get("From")]) or [("", "?")])[0]
+                    r.setdefault(e.lower(), [0, nome or e, decodificar(m.get("Subject"))])[0] += 1
+            return r
+        return conta.fazer(ler)
+
+    def pastas_parecidas(self, pasta, f):
+        """A pessoa pode já ter separado em uma pasta as mensagens que procura."""
+        termos = [re.sub(r"\W", "", str(t)).lower() for t in (f.get("palavra"), f.get("de"), f.get("assunto"), *(f.get("remetentes") or ()))
+                  if t] if pasta == "entrada" else []
+        termos, r = [t for t in termos if len(t) > 3], ""
+        for c in self.contas if termos else ():
+            if not c.outras:
+                c.pastas(atualizar=True)
+            for o in c.outras:
+                curto = re.sub(r"\W", "", o.rpartition("/")[2]).lower()
+                if any(t in curto or len(curto) > 3 and curto in t for t in termos):
+                    r += f"\nHá também a pasta ={o}, com {len(self.filtrar(c, o, {}))} mensagens."
+        return r
+
+    def resumo(self, pasta="entrada", **f):
+        linhas, total, lidas = [], 0, 0
+        for c in self.contas:
+            nome = self.nome_pasta(c, pasta)
+            uids = self.filtrar(c, nome, f)
+            total, lidas = total + len(uids), lidas + len(uids[:self.RESUMO])
+            linhas += [(n, f"{n} de {quem[:26]} <{e[:45]}> ex.: {assunto[:32]}")
+                       for e, (n, quem, assunto) in self.por_remetente(c, nome, uids[:self.RESUMO]).items()]
+        linhas.sort(reverse=True)
+        return (f"Quem mais escreveu nas {lidas} mensagens mais novas (a pasta tem {total}), {len(linhas)} remetentes:\n" +
+                "\n".join(t for _n, t in linhas[:22]) + self.pastas_parecidas(pasta, f))
+
+    def procurar(self, pasta="entrada", **f):
+        linhas, total = [], 0
+        outras = self.pastas_parecidas(pasta, f)
+        for c in self.contas:
+            nome = self.nome_pasta(c, pasta)
+            uids = self.filtrar(c, nome, f)
+            total += len(uids)
+            if uids:
+                linhas += [(m["data"], self.linha(c, pasta, m)) for m in self.cabecalhos(c, nome, uids[:self.MOSTRA])]
+        linhas = [t for _d, t in sorted(linhas, reverse=True)[:self.MOSTRA]]
+        return f"{total} mensagens encontradas" + (f", as {len(linhas)} mais novas:" if total > len(linhas) else ":") + "\n" + "\n".join(linhas) + \
+            f"\nTotal: {total}" + outras  # repetido no fim: com a lista no meio, a IA errava a conta
+
+    def ler(self, codigo):
+        (conta, pasta), uids = next(iter(self.achar([codigo]).items()))
+        m = Mensagem(conta.baixar(self.nome_pasta(conta, pasta), uids[0]))
+        texto = sem_links(m.texto)
+        return (f"De: {m.de[0]} <{m.de[1]}>\nPara: {', '.join(e for _n, e in m.para[:5])}\nAssunto: {m.assunto}\n"
+                + (f"Anexos: {', '.join(a['nome'] for a in m.anexos[:8])}\n" if m.anexos else "")
+                + "\n" + texto[:self.LETRAS] + ("\n(continua)" if len(texto) > self.LETRAS else ""))
+
+    def pastas(self):
+        l = []
+        for c in self.contas:
+            papeis = c.pastas(atualizar=True)
+            l.append(f"{c.email}: {', '.join(p for p in self.PASTAS if p in papeis)}" +
+                     "".join(f", ={n}" for n in c.outras[:60]))
+        return "\n".join(l)
+
+    def mexer(self, fazer, codigos=None, filtro=None, destino=None, contar=False):
+        """Com contar, só diz quantas mensagens seriam mexidas e de quem são, para a pessoa decidir."""
+        if fazer == "desfazer":
+            return self.desfazer()
+        if codigos:
+            grupos = self.achar(codigos)
+        elif filtro and any(v for k, v in filtro.items() if k != "pasta"):
+            f = dict(filtro)
+            pasta = f.pop("pasta", None) or "entrada"
+            if f.get("texto") and fazer in ("apagar", "apagar de vez", "spam"):
+                raise Erro("Uma palavra solta no texto pega mensagens que não têm nada a ver. Para apagar, use remetentes, de ou assunto "
+                           "(email_resumo mostra quem são os remetentes).")
+            grupos = {(c, pasta): u for c in self.contas if (u := self.filtrar(c, self.nome_pasta(c, pasta), f)[:self.MAXIMO])}
+        else:
+            raise Erro("Diga quais mensagens: os códigos ou um filtro. Para marcar tudo como lido, use o filtro nao_lidas.")
+        total = sum(map(len, grupos.values()))
+        if fazer == "apagar de vez" and any(p != "lixeira" for _c, p in grupos):
+            raise Erro("Só apago de vez o que já está na lixeira.")
+        if contar:
+            quem = {}
+            for (c, p), uids in grupos.items():
+                for n, nome, _a in self.por_remetente(c, self.nome_pasta(c, p), uids).values():
+                    quem[nome] = quem.get(nome, 0) + n
+            return {"total": total, "quem": sorted(quem.items(), key=lambda x: -x[1])}
+        feitas, volta = 0, []
+        try:
+            for (c, p), uids in grupos.items():
+                nome = self.nome_pasta(c, p)
+                alvo = self.pasta_destino(c, destino) if fazer == "mover para pasta" else None
+                for n in range(0, len(uids), 100):  # listas longas demais são recusadas por alguns servidores
+                    parte = uids[n:n + 100]
+                    self.insistir(lambda: self.um_lote(c, nome, parte, fazer, alvo, volta))  # noqa: B023
+                    feitas += len(parte)
+        except Exception as e:  # noqa: BLE001
+            raise Erro(f"Parou no meio: {feitas} de {total} mensagens feitas ({fazer}). {explicar(e)}") from e
+        finally:
+            if volta:
+                gravar_json(DESFAZER, (ler_json(DESFAZER, []) + [{"fazer": fazer, "quando": int(time.time()), "partes": volta}])[-20:])
+        return f"{total} mensagens: {fazer}" + (f" {destino}" if fazer == "mover para pasta" else "") + ", feito." + \
+            (" Estão na lixeira, e dá para desfazer." if fazer == "apagar" and total else "") + \
+            (f" Há limite de {self.MAXIMO} por vez: pode haver mais." if not codigos and total >= self.MAXIMO else "")
+
+    @staticmethod
+    def insistir(funcao):
+        """O Gmail às vezes recusa um lote no meio de muitos: espera e tenta mais uma vez."""
+        try:
+            return funcao()
+        except Erro:
+            time.sleep(4)
+            return funcao()
+
+    def um_lote(self, c, nome, uids, fazer, alvo, volta):
+        if fazer in self.MARCAR:
+            return c.marcar(nome, uids, *self.MARCAR[fazer])
+        if fazer == "apagar de vez":
+            return c.excluir_de_vez(nome, uids)
+        if fazer in self.LEVAR:
+            novos, alvo = c.mover(nome, uids, self.LEVAR[fazer]), c.pasta(self.LEVAR[fazer])
+        elif alvo:
+            novos = c.levar(nome, uids, alvo)
+        else:
+            raise Erro("Ação desconhecida.")
+        if novos:
+            volta.append({"conta": c.id, "de": nome, "para": alvo, "uids": novos})
+
+    def pasta_destino(self, c, destino):
+        """O nome certo da pasta pedida, criada se faltar."""
+        alvo = str(destino or "").lstrip("=").strip()
+        if not alvo or len(alvo) > 80 or re.search(r"[\x00-\x1f]", alvo):
+            raise Erro("Diga o nome da pasta de destino.")
+        papeis = c.pastas(atualizar=True)
+        conhecidas = {n.lower(): n for n in c.outras} | papeis
+        if alvo.lower() not in conhecidas:
+            c.fazer(lambda i: c.certo(i.create(aspas(alvo))))
+            with contextlib.suppress(Erro):
+                c.fazer(lambda i: i.subscribe(aspas(alvo)))
+        return conhecidas.get(alvo.lower(), alvo)
+
+    def desfazer(self):
+        """Devolve às pastas de origem as mensagens da última ação que levou alguma."""
+        feitos = ler_json(DESFAZER, [])
+        if not feitos:
+            raise Erro("Não há nada do email para desfazer.")
+        ultimo, total = feitos[-1], 0
+        while ultimo["partes"]:
+            p = ultimo["partes"][0]
+            c = next((c for c in self.contas if c.id == p["conta"]), None)
+            if c:
+                uids = [u for x in p["uids"].split(",") for a, _, b in [x.partition(":")] for u in range(int(a), int(b or a) + 1)]
+                for n in range(0, len(uids), 100):
+                    self.insistir(lambda: c.levar(p["para"], uids[n:n + 100], p["de"]))  # noqa: B023
+                total += len(uids)
+            ultimo["partes"].pop(0)
+            gravar_json(DESFAZER, feitos if ultimo["partes"] else feitos[:-1])
+        return f"{total} mensagens voltaram para onde estavam (desfeito: {ultimo['fazer']})."
+
+
+def lume():
+    l = None
+    try:
+        l = Lume()
+        r = {"ok": True, "texto": l.atender(json.load(sys.stdin))}
+    except (KeyError, TypeError, ValueError) as e:
+        r = {"ok": False, "texto": f"Pedido inválido: {e}"}
+    except Exception as e:  # noqa: BLE001 — o Lume conta o motivo
+        r = {"ok": False, "texto": str(explicar(e))}
+    for c in l.contas if l else ():
+        c.fechar()
+    print(json.dumps(r, ensure_ascii=False))
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["verificar"]:
         verificar()
+    elif sys.argv[1:] == ["lume"]:
+        lume()
     else:
         sys.exit(__doc__)

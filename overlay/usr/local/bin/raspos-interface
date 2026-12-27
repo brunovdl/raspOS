@@ -3057,7 +3057,6 @@ class Lume(Pagina):
         e = self.estado
         self.situacao.set_text("")
         self.por(rotulo("Ajustes do Lume", "titulo"))
-        pede = not e.get("sem_confirmacao")
         corrige = e.get("corrigir", True)
         self.por(botao(f"Inteligência: {e.get('ia') or 'local'}", self.inteligencia, "acao"),
                  botao(f"Corrigir problemas sozinho: {'sim' if corrige else 'não'}",
@@ -3065,10 +3064,12 @@ class Lume(Pagina):
                  rotulo("Ele reinicia serviços que pararam, limpa cache e registros antigos, reconecta o Wi-Fi e encerra processos "
                         "sem dono. Para o resto, pergunta na tela." + (f" Se precisar investigar, trechos dos registros vão para o {e['ia']}."
                                                                        if e.get("ia") else ""), "fraco", "pequeno"),
-                 botao(f"Confirmar ações sem volta: {'sim' if pede else 'não'}",
-                       lambda: self.mudar({"sem_confirmacao": pede}), "acao"),
-                 rotulo("Com “não”, o Lume roda tudo como root sem perguntar. Comandos que surgem depois de ler "
-                        "a internet sempre pedem confirmação.", "fraco", "pequeno"),
+                 botao(f"Pedir autorização: {self.PERMISSOES[e.get('permissao', 'risco')][0].lower()}", self.permissao, "acao"),
+                 botao(f"Mexer no meu email: {'sim' if e.get('email') else 'não'}",
+                       lambda: self.mudar({"email": not e.get("email")}), "acao"),
+                 rotulo("Com “sim”, ele procura, lê, organiza e apaga (vai para a lixeira), mas não envia. O que ele ler vai para "
+                        "a IA de fora que você escolheu.", "fraco", "pequeno"),
+                 botao("Usar no celular ou computador", self.rede, "acao"),
                  botao("Trocar o meu nome", self.pedir_nome, "acao"),
                  botao("Abrir a memória e o diário do Lume", self.abrir_memoria, "acao"),
                  botao("Apagar a conversa", lambda: em_segundo_plano(lambda: lume("/limpar", {}),
@@ -3076,6 +3077,19 @@ class Lume(Pagina):
                  botao("Voltar", self.conversa, "acao", "principal"))
         self.rodape.hide()
         self.rolagem.get_vadjustment().set_value(0)
+
+    PERMISSOES = {
+        "sempre": ("Sempre", "Pergunta antes de qualquer comando que mude algo no Pi."),
+        "risco": ("Só quando há risco", "Pergunta antes do que não tem volta, como apagar ou desligar, e quando a ideia pode ter "
+                  "vindo de um texto da internet ou de um arquivo."),
+        "nunca": ("Nunca", "Faz tudo como root sem perguntar, até apagar. Um texto malicioso ou um engano dele também passa direto.")}
+
+    def permissao(self):
+        atual, itens = self.estado.get("permissao", "risco"), []
+        for modo, (nome, explica) in self.PERMISSOES.items():
+            itens += [botao(nome + (" (em uso)" if modo == atual else ""), lambda modo=modo: self.mudar({"permissao": modo}),
+                            "acao", *(["principal"] if modo == atual else [])), rotulo(explica, "fraco", "pequeno")]
+        self.tela_ia("Quando o Lume pede autorização", *itens, voltar=self.ajustes)
 
     def abrir_memoria(self):
         abrir(["raspos-arquivos", self.estado.get("pasta", "/")])
@@ -3094,12 +3108,72 @@ class Lume(Pagina):
         self.rolagem.get_vadjustment().set_value(0)
         return self.vez_ia
 
-    def pedir_ia(self, vez, acao, dados, pronto):
+    def pedir_ia(self, vez, acao, dados, pronto, raiz="/ia"):
         """Chama o serviço; pronto(resposta) só roda se a pessoa ainda estiver na mesma tela."""
         def chegou(r):
             if self.viva and vez == self.vez_ia and not self.rodape.get_visible():
                 pronto(r or {"ok": False, "erro": "o serviço do Lume não respondeu"})
-        em_segundo_plano(lambda: lume("/ia" + acao, dados, 90), chegou)
+        em_segundo_plano(lambda: lume(raiz + acao, dados, 90), chegou)
+
+    @staticmethod
+    def linha_qr(url):
+        """Uma linha que começa com o QR code; quem chama põe o texto ao lado."""
+        linha = Gtk.Box(spacing=8)
+        try:
+            png = subprocess.run(["qrencode", "-t", "PNG", "-s", "4", "-m", "3", "-o", "-", url],
+                                 capture_output=True, check=True, timeout=10).stdout
+            leitor = GdkPixbuf.PixbufLoader()
+            leitor.write(png)
+            leitor.close()
+            linha.pack_start(Gtk.Image.new_from_pixbuf(leitor.get_pixbuf()), False, False, 0)
+        except (OSError, subprocess.SubprocessError, GLib.Error) as e:
+            print("qr:", e, flush=True)
+        return linha
+
+    # O Lume pela rede de casa
+    def rede(self):
+        teclado("Hide")
+        titulo = "Lume no celular ou computador"
+        vez = self.tela_ia(titulo, rotulo("Carregando…", "fraco"), voltar=self.ajustes)
+
+        def pronto(d):
+            if not d["ok"]:
+                return self.tela_ia(titulo, rotulo(f"Não deu: {d['erro']}.", "aviso"), voltar=self.ajustes)
+            itens = [botao("Conectar um aparelho", self.parear, "acao", "principal"),
+                     rotulo("Quem conectar conversa com o Lume e pode autorizar ações como root, pela rede de casa.", "fraco", "pequeno")]
+            for a in d["aparelhos"]:
+                itens.append(botao(f"Tirar {a['nome']}  ·  usado em {time.strftime('%d/%m %H:%M', time.localtime(a['visto']))}",
+                                   lambda a=a: self.pedir_ia(self.vez_ia, "/tirar", {"id": a["id"]}, lambda _r: self.rede(), "/rede"),
+                                   "acao", "perigo"))
+            self.tela_ia(titulo, *itens, voltar=self.ajustes)
+        # Fecha o código que estava na tela: ele só vale enquanto está à vista
+        self.pedir_ia(vez, "/fechar", {}, pronto, "/rede")
+
+    def parear(self):
+        titulo = "Conectar um aparelho"
+        vez = self.tela_ia(titulo, rotulo("Preparando…", "fraco"), voltar=self.rede)
+
+        def pronto(r):
+            if not r["ok"]:
+                return self.tela_ia(titulo, rotulo(f"Não deu: {r['erro']}.", "aviso"), voltar=self.rede)
+            linha = self.linha_qr(r["url"])
+            lado = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5, valign=Gtk.Align.CENTER)
+            for w in (rotulo("Aponte a câmera do celular, no mesmo Wi-Fi.", "titulo"),
+                      rotulo(f"No computador, abra {r['endereco']} e digite:", "fraco", "pequeno"),
+                      rotulo(f"{r['codigo'][:4]} {r['codigo'][4:]}", "titulo"),
+                      rotulo("Vale uma vez, por 10 minutos.", "fraco", "pequeno")):
+                lado.pack_start(w, False, False, 0)
+            linha.pack_start(lado, True, True, 0)
+            minha = self.tela_ia(titulo, linha, voltar=self.rede)
+
+            def olhar():
+                if not self.viva or minha != self.vez_ia or self.rodape.get_visible():  # saiu da tela: o código deixa de valer
+                    em_segundo_plano(lambda: lume("/rede/fechar", {"codigo": r["codigo"]}), lambda _r: None)
+                    return False
+                self.pedir_ia(minha, "", None, lambda d: self.rede() if d["ok"] and not d["esperando"] else None, "/rede")
+                return True
+            GLib.timeout_add_seconds(2, olhar)
+        self.pedir_ia(vez, "/parear", {}, pronto, "/rede")
 
     def inteligencia(self):
         teclado("Hide")
@@ -3133,16 +3207,7 @@ class Lume(Pagina):
             if not r["ok"]:
                 return self.tela_ia(titulo, rotulo(f"Não deu: {r['erro']}.", "aviso"),
                                     botao("Digitar aqui", lambda: self.digitar_chave(p), "acao"), voltar=self.inteligencia)
-            linha = Gtk.Box(spacing=8)
-            try:
-                png = subprocess.run(["qrencode", "-t", "PNG", "-s", "4", "-m", "3", "-o", "-", r["url"]],
-                                     capture_output=True, check=True, timeout=10).stdout
-                leitor = GdkPixbuf.PixbufLoader()
-                leitor.write(png)
-                leitor.close()
-                linha.pack_start(Gtk.Image.new_from_pixbuf(leitor.get_pixbuf()), False, False, 0)
-            except (OSError, subprocess.SubprocessError, GLib.Error) as e:
-                print("qr:", e, flush=True)
+            linha = self.linha_qr(r["url"])
             lado = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5, valign=Gtk.Align.CENTER)
             for w in (rotulo("Aponte a câmera do celular, no mesmo Wi-Fi, e cole a chave lá.", "titulo"),
                       rotulo(f"Crie a chave em {p['site']}", "fraco", "pequeno"),

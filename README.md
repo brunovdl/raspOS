@@ -226,7 +226,7 @@ No [site](https://brunovdl.github.io/raspOS/arquitetura.html), cada bloco tem um
 | Guarda | `overlay/usr/local/sbin/raspos-guarda` | `root` |
 | Ajustes, loja e atualização | `raspos-ctl`, `raspos-loja` e `raspos-atualizar`, em `overlay/usr/local/sbin` | `root`, chamados com `sudo` |
 
-- As portas 8130, 8140 e 8141 só atendem o próprio aparelho.
+- As portas 8130, 8140 e 8141 só atendem o próprio aparelho. A 8143, do Lume na rede de casa, só abre quando há um aparelho autorizado ou um QR code na tela.
 - A Casa controla os aparelhos direto pela rede local. A nuvem da Tuya só é usada ao conectar a conta.
 - Quando falta memória, a Guarda pausa o app mais pesado, e o Lume pergunta na tela se pode fechá-lo.
 

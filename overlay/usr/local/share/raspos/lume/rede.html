@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#14181c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="/rosto/normal.svg">
+<title>Lume</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{font:17px/1.4 system-ui,sans-serif;background:#14181c;color:#edeff1;height:100dvh;display:flex;flex-direction:column;
+ max-width:44rem;margin:0 auto}
+header{display:flex;align-items:center;gap:.6rem;padding:.7rem 1rem;padding-top:max(.7rem,env(safe-area-inset-top));border-bottom:1px solid #2a3138}
+header img{width:40px;height:40px}
+header div{flex:1;min-width:0}
+h1{font-size:1.05rem;margin:0}
+#situacao{font-size:.85rem;color:#a9b2ba;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button,input{font:inherit;color:inherit;border:0;border-radius:12px;min-height:46px;padding:.5rem 1rem}
+button{background:#2a3138;cursor:pointer}
+button.principal{background:#2f6fce;color:#fff}
+button.perigo{background:#a8322b;color:#fff}
+button:disabled{opacity:.5}
+:focus-visible{outline:2px solid #8ab8ff;outline-offset:2px}
+main{flex:1;overflow-y:auto;padding:1rem;display:flex;flex-direction:column;gap:.6rem}
+.m{max-width:88%;padding:.6rem .85rem;border-radius:16px;background:#232a30;white-space:pre-wrap;overflow-wrap:anywhere;align-self:flex-start}
+.m.voce{align-self:flex-end;background:#2f6fce;color:#fff}
+.m.acao{font:14px/1.4 ui-monospace,monospace;background:#0d1013;color:#c4ccd3;border:1px solid #2a3138}
+.m small{display:block;opacity:.75;font-size:.75rem;margin-top:.2rem}
+#pergunta{margin:0 1rem .6rem;padding:.9rem;border-radius:16px;background:#3a2a16;border:1px solid #a8712b}
+#pergunta p{margin:0 0 .4rem}
+#pergunta pre{margin:0 0 .7rem;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.4 ui-monospace,monospace;max-height:30vh;overflow:auto}
+.linha{display:flex;gap:.6rem}
+.linha>*{flex:1}
+#falar{display:flex;gap:.6rem;padding:.7rem 1rem;padding-bottom:max(.7rem,env(safe-area-inset-bottom));border-top:1px solid #2a3138}
+input{flex:1;min-width:0;background:#232a30}
+dialog{background:#1b2126;color:inherit;border:1px solid #2a3138;border-radius:18px;padding:1.2rem;max-width:min(26rem,calc(100vw - 2rem))}
+dialog::backdrop{background:#000a}
+dialog label{display:flex;gap:.8rem;padding:.7rem 0;cursor:pointer}
+dialog label span{color:#a9b2ba;font-size:.9rem}
+dialog label b{color:#edeff1;font-size:1rem}
+dialog input{flex:none;width:22px;height:22px;min-height:0;margin:.1rem 0;accent-color:#2f6fce}
+#entrada{margin:auto;padding:1.5rem;text-align:center;max-width:24rem}
+#entrada img{width:96px}
+#entrada input{width:100%;text-align:center;letter-spacing:.15em;text-transform:uppercase;margin:.6rem 0}
+#entrada button{width:100%}
+.erro{color:#ffb4a8}
+</style>
+
+<section id="entrada" hidden>
+  <img src="/rosto/normal.svg" alt="">
+  <h1>Entrar no Lume</h1>
+  <p>Na tela do Pi, abra o Lume, toque em Ajustes e em “Usar no celular ou computador”. Leia o QR code ou digite o código aqui.</p>
+  <form id="form-codigo">
+    <input id="codigo" aria-label="Código da tela do Pi" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" required>
+    <button class="principal">Entrar</button>
+  </form>
+  <p id="erro" class="erro" role="alert"></p>
+</section>
+
+<header id="topo" hidden>
+  <img id="rosto" src="/rosto/normal.svg" alt="">
+  <div><h1>Lume</h1><span id="situacao" role="status"></span></div>
+  <button id="abrir-ajustes">Ajustes</button>
+</header>
+<dialog id="ajustes" aria-labelledby="a-titulo">
+  <h1 id="a-titulo">Quando o Lume pede autorização</h1>
+  <label><input type="radio" name="permissao" value="sempre"><span><b>Sempre</b><br>Antes de qualquer comando que mude algo no Pi.</span></label>
+  <label><input type="radio" name="permissao" value="risco"><span><b>Só quando há risco</b><br>Antes do que não tem volta, como apagar ou desligar, e quando a ideia pode ter vindo de um texto da internet ou de um arquivo.</span></label>
+  <label><input type="radio" name="permissao" value="nunca"><span><b>Nunca</b><br>Faz tudo como root sem perguntar, até apagar. Um texto malicioso ou um engano dele também passa direto.</span></label>
+  <p id="a-erro" class="erro" role="alert"></p>
+  <div class="linha"><button id="sair">Sair deste aparelho</button><button id="fechar" class="principal">Pronto</button></div>
+</dialog>
+<main id="conversa" aria-live="polite" hidden></main>
+<section id="pergunta" role="alertdialog" aria-labelledby="p-titulo" hidden>
+  <p id="p-titulo"></p><pre id="p-cmd"></pre>
+  <div class="linha"><button id="nao">Não</button><button id="sim" class="perigo">Autorizar</button></div>
+</section>
+<form id="falar" hidden>
+  <input id="texto" aria-label="Mensagem para o Lume" placeholder="Fale com o Lume" autocomplete="off" maxlength="500" enterkeyhint="send">
+  <button class="principal">Enviar</button>
+</form>
+
+<script>
+const $ = id => document.getElementById(id);
+let ultimo = 0, pendente = null, relogio = null, dentro = false, buscando = false, permissao = '';
+
+async function pedir(caminho, dados) {
+  const r = await fetch(caminho, dados === undefined ? {cache: 'no-store'} :
+    {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(dados)});
+  const d = await r.json();
+  if (r.status === 401) mostrar(false);
+  if (!r.ok) throw new Error(d.erro || 'O Lume recusou o pedido');
+  return d;
+}
+
+function mostrar(sim) {
+  dentro = sim;
+  $('entrada').hidden = sim;
+  if (!sim) $('ajustes').close();
+  for (const id of ['topo', 'conversa', 'falar']) $(id).hidden = !sim;
+  if (!sim) { $('pergunta').hidden = true; $('conversa').replaceChildren(); ultimo = 0; pendente = null; clearTimeout(relogio); }
+}
+
+function mensagem(m) {
+  const c = document.createElement('div'), h = document.createElement('small');
+  c.className = 'm ' + (['voce', 'acao'].includes(m.de) ? m.de : 'lume');
+  c.textContent = m.texto;
+  h.textContent = m.hora + (m.arquivo ? ' · no Pi: ' + m.arquivo : '');
+  c.append(h);
+  $('conversa').append(c);
+}
+
+async function atualizar() {
+  clearTimeout(relogio);
+  if (!dentro || buscando) return;
+  buscando = true;
+  try {
+    const e = await pedir('/estado?desde=' + ultimo), c = $('conversa');
+    const noFim = c.scrollHeight - c.scrollTop - c.clientHeight < 80 || !ultimo;
+    for (const m of e.mensagens) { mensagem(m); ultimo = Math.max(ultimo, m.id); }
+    if (e.mensagens.length && noFim) c.scrollTop = c.scrollHeight;
+    $('situacao').textContent = e.ocupado || (e.ia ? 'Pronto · ' + e.ia : 'Pronto · IA local');
+    permissao = e.permissao;
+    const rosto = '/rosto/' + (e.pendente ? 'preocupado' : e.ocupado ? 'pensando' : 'normal') + '.svg';
+    if ($('rosto').getAttribute('src') !== rosto) $('rosto').src = rosto;
+    if ((e.pendente && e.pendente.id) !== (pendente && pendente.id)) {
+      pendente = e.pendente;
+      $('pergunta').hidden = !pendente;
+      if (pendente) {
+        $('p-titulo').textContent = (pendente.titulo || 'O Lume quer rodar no Pi:') + (pendente.motivo ? ' ' + pendente.motivo : '');
+        $('p-cmd').textContent = pendente.cmd;
+      }
+    }
+  } catch (erro) {
+    if (dentro) $('situacao').textContent = 'Sem contato com o Pi. Tentando de novo…';
+  }
+  buscando = false;
+  if (dentro && !document.hidden) relogio = setTimeout(atualizar, 1500);
+}
+
+async function entrar(codigo) {
+  $('erro').textContent = '';
+  try {
+    await pedir('/entrar', {codigo});
+    mostrar(true);
+    atualizar();
+  } catch (erro) {
+    mostrar(false);
+    $('erro').textContent = erro.message;
+  }
+}
+
+async function responder(sim) {
+  if (!pendente) return;
+  const id = pendente.id;
+  $('sim').disabled = $('nao').disabled = true;
+  try { await pedir('/confirmar', {id, sim}); } catch (erro) { $('situacao').textContent = erro.message; }
+  $('sim').disabled = $('nao').disabled = false;
+  atualizar();
+}
+
+$('form-codigo').onsubmit = ev => { ev.preventDefault(); entrar($('codigo').value); };
+$('sim').onclick = () => responder(true);
+$('nao').onclick = () => responder(false);
+const opcoes = document.querySelectorAll('[name=permissao]');
+$('abrir-ajustes').onclick = () => {
+  for (const o of opcoes) o.checked = o.value === permissao;
+  $('a-erro').textContent = '';
+  $('ajustes').showModal();
+};
+$('fechar').onclick = () => $('ajustes').close();
+for (const o of opcoes) o.onchange = async () => {
+  $('a-erro').textContent = '';
+  try { await pedir('/permissao', {permissao: o.value}); permissao = o.value; }
+  catch (erro) { for (const x of opcoes) x.checked = x.value === permissao; $('a-erro').textContent = 'Não mudou: ' + erro.message; }
+};
+$('sair').onclick = async () => { if (confirm('Sair do Lume neste aparelho?')) { try { await pedir('/sair', {}); mostrar(false); } catch (e) {} } };
+$('falar').onsubmit = async ev => {
+  ev.preventDefault();
+  const texto = $('texto').value.trim();
+  if (!texto) return;
+  $('texto').value = '';
+  try { await pedir('/mensagem', {texto}); atualizar(); }
+  catch (erro) { $('texto').value = texto; $('situacao').textContent = 'Não enviou: ' + erro.message; }
+};
+document.onvisibilitychange = () => { if (!document.hidden) atualizar(); };
+
+// O código do QR vem depois do #, que o navegador não manda ao servidor nem guarda depois daqui
+function abrir() {
+  const codigo = location.hash.slice(1);
+  if (codigo) { history.replaceState(null, '', '/'); entrar(codigo); }
+  else { mostrar(true); atualizar(); }
+}
+window.onhashchange = abrir;
+abrir();
+</script>
+</html>
