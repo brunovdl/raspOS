@@ -10,14 +10,17 @@ conferir='
 systemctl -q is-active raspos-gui || { echo "esperando a interface"; exit 1; }
 [ -e /run/raspos/pronto ] || { echo "esperando a tela inicial"; exit 1; }
 pgrep -f /usr/local/bin/raspos-interface > /dev/null || { echo "sem interface"; exit 1; }'
-for ((i = 0; i < 150; i++)); do
+# Prazo interno menor que o timeout de 70m do imagem.sh: se o emulador nao
+# responder, o teste falha a tempo de mostrar o log serial no resumo.
+inicio=$SECONDS; ok=0; r=''
+for ((i = 0; i < 150 && SECONDS - inicio < 3300; i++)); do
 	sleep 20
-	r=$(timeout 60 "${S[@]}" "$conferir" 2>&1) && break
-	(( i % 6 )) || echo "$((i / 3)) min: ${r:-sem resposta}"
+	if r=$(timeout 45 "${S[@]}" "$conferir" 2>&1); then ok=1; break; fi
+	(( i % 6 )) || echo "$(((SECONDS - inicio) / 60)) min: ${r:-sem resposta}"
 done
 sleep 30; foto
-(( i < 150 )) || { echo "A interface nao abriu em 50 minutos: $r"; tail -c 3000 /build/serial0.log | tr -d '\r'; exit 1; }
-echo "Interface aberta em cerca de $((i / 3)) min (emulador)"
+(( ok )) || { echo "A interface nao abriu em 55 minutos: $r"; tail -c 3000 /build/serial0.log | tr -d '\r'; exit 1; }
+echo "Interface aberta em cerca de $(((SECONDS - inicio) / 60)) min (emulador)"
 # shellcheck disable=SC2016
 "${S[@]}" 'set -e
 dpkg -V raspos
